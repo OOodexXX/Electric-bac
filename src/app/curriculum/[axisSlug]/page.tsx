@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProvisionalNotice } from "@/components/ProvisionalNotice";
-import { getAxisBySlug, getCurriculum } from "@/lib/curriculum";
+import { getAxisBySlug, getCurriculum, lessonHref } from "@/lib/curriculum";
 
 export async function generateStaticParams() {
   const { axes } = await getCurriculum();
@@ -49,24 +49,26 @@ export default async function AxisPage(props: PageProps<"/curriculum/[axisSlug]"
       ) : (
         <ol className="mt-4 grid gap-3">
           {axis.lessons.map((lesson) => (
-            <li
-              key={lesson.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white p-4"
-            >
-              <div>
-                <span className="text-sm text-muted">الدرس {lesson.order}</span>
-                <h3 className="font-semibold">{lesson.title}</h3>
-                {lesson.frenchTerm && (
-                  <p className="text-sm text-muted">
-                    <span lang="fr" dir="ltr">
-                      {lesson.frenchTerm}
-                    </span>
-                  </p>
-                )}
-              </div>
-              <span className="rounded-full bg-surface px-3 py-1 text-xs text-muted">
-                محتوى الدرس لم يُكتب بعد
-              </span>
+            <li key={lesson.id}>
+              <Link
+                href={lessonHref(axis, lesson)}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white p-4 transition-colors hover:border-electric"
+              >
+                <div>
+                  <span className="text-sm text-muted">الدرس {lesson.order}</span>
+                  <h3 className="font-semibold">{lesson.title}</h3>
+                  {lesson.frenchTerm && (
+                    <p className="text-sm text-muted">
+                      <span lang="fr" dir="ltr">
+                        {lesson.frenchTerm}
+                      </span>
+                    </p>
+                  )}
+                </div>
+                <span className="rounded-full bg-surface px-3 py-1 text-xs text-muted">
+                  محتوى الدرس لم يُكتب بعد
+                </span>
+              </Link>
             </li>
           ))}
         </ol>

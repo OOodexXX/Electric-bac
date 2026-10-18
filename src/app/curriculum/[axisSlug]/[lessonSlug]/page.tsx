@@ -1,0 +1,166 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { LessonTabs } from "@/components/LessonTabs";
+import { ProvisionalNotice } from "@/components/ProvisionalNotice";
+import {
+  getCurriculum,
+  getLessonContext,
+  LESSON_TABS,
+  lessonHref,
+  type Lesson,
+  type LessonContext,
+  type LessonTabId,
+} from "@/lib/curriculum";
+
+export async function generateStaticParams() {
+  const { axes } = await getCurriculum();
+  return axes.flatMap((axis) =>
+    axis.lessons.map((lesson) => ({ axisSlug: axis.slug, lessonSlug: lesson.slug })),
+  );
+}
+
+export async function generateMetadata(
+  props: PageProps<"/curriculum/[axisSlug]/[lessonSlug]">,
+): Promise<Metadata> {
+  const { axisSlug, lessonSlug } = await props.params;
+  const ctx = await getLessonContext(axisSlug, lessonSlug);
+  return { title: ctx ? ctx.lesson.title : "درس غير موجود" };
+}
+
+export default async function LessonPage(
+  props: PageProps<"/curriculum/[axisSlug]/[lessonSlug]">,
+) {
+  const { axisSlug, lessonSlug } = await props.params;
+  const ctx = await getLessonContext(axisSlug, lessonSlug);
+  if (!ctx) notFound();
+
+  const { version } = await getCurriculum();
+  const { axis, lesson } = ctx;
+
+  const tabs = LESSON_TABS.map((tab) => ({
+    id: tab.id,
+    label: tab.label,
+    panel: <TabPanel tabId={tab.id} placeholder={tab.placeholder} ctx={ctx} />,
+  }));
+
+  return (
+    <article className="mx-auto w-full max-w-5xl px-4 py-10">
+      <nav aria-label="مسار التنقل" className="flex flex-wrap gap-x-2 text-sm text-muted">
+        <Link href="/curriculum" className="hover:text-electric">
+          المنهج
+        </Link>
+        <span>/</span>
+        <Link href={`/curriculum/${axis.slug}`} className="hover:text-electric">
+          المحور {axis.order}: {axis.title}
+        </Link>
+      </nav>
+
+      <header className="mt-4">
+        <p className="text-sm font-semibold text-electric">الدرس {lesson.order}</p>
+        <h1 className="mt-1 text-3xl font-bold text-navy">{lesson.title}</h1>
+        {lesson.frenchTerm && (
+          <p className="mt-1 text-muted">
+            <span lang="fr" dir="ltr">
+              {lesson.frenchTerm}
+            </span>
+          </p>
+        )}
+      </header>
+
+      <div className="mt-6">
+        <ProvisionalNotice version={version} />
+      </div>
+
+      <div className="mt-8 rounded-lg border border-line bg-white px-4 sm:px-6">
+        <LessonTabs tabs={tabs} />
+      </div>
+
+      <LessonPager ctx={ctx} />
+    </article>
+  );
+}
+
+function TabPanel({
+  tabId,
+  placeholder,
+  ctx,
+}: {
+  tabId: LessonTabId;
+  placeholder: string;
+  ctx: LessonContext;
+}) {
+  // هذان التبويبان يعتمدان على بيانات المنهج الموجودة، لا على محتوى الدرس.
+  if (tabId === "glossary" && ctx.lesson.frenchTerm) {
+    return (
+      <>
+        <dl className="grid gap-1 sm:grid-cols-[auto_1fr] sm:gap-x-6">
+          <dt className="font-semibold">{ctx.lesson.title}</dt>
+          <dd lang="fr" dir="ltr" className="text-end text-muted sm:text-start">
+            {ctx.lesson.frenchTerm}
+          </dd>
+        </dl>
+        <EmptyNote text="التعريف المبسط وبقية مصطلحات الدرس لم تُكتب بعد." />
+      </>
+    );
+  }
+
+  if (tabId === "related") {
+    const siblings = [ctx.previous, ctx.next].filter((l): l is Lesson => Boolean(l));
+    return (
+      <>
+        {siblings.length > 0 && (
+          <ul className="grid gap-2">
+            {siblings.map((l) => (
+              <li key={l.id}>
+                <Link href={lessonHref(ctx.axis, l)} className="text-electric hover:underline">
+                  {l === ctx.previous ? "الدرس السابق" : "الدرس التالي"}: {l.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        <EmptyNote text="الروابط مع دروس المحاور الأخرى لم تُحدد بعد." />
+      </>
+    );
+  }
+
+  return (
+    <div className="rounded-md border border-dashed border-line bg-surface p-6 text-center">
+      <p className="font-semibold">هذا القسم لم يُكتب بعد.</p>
+      <p className="mt-1 text-sm text-muted">{placeholder}</p>
+    </div>
+  );
+}
+
+function EmptyNote({ text }: { text: string }) {
+  return <p className="mt-4 text-sm text-muted">{text}</p>;
+}
+
+function LessonPager({ ctx }: { ctx: LessonContext }) {
+  const { axis, previous, next } = ctx;
+  return (
+    <nav aria-label="التنقل بين الدروس" className="mt-8 grid gap-3 sm:grid-cols-2">
+      {previous ? (
+        <Link
+          href={lessonHref(axis, previous)}
+          className="rounded-lg border border-line bg-white p-4 hover:border-electric"
+        >
+          <span className="text-sm text-muted">→ الدرس السابق</span>
+          <span className="mt-1 block font-semibold">{previous.title}</span>
+        </Link>
+      ) : (
+        <span />
+      )}
+      {next && (
+        <Link
+          href={lessonHref(axis, next)}
+          className="rounded-lg border border-line bg-white p-4 text-end hover:border-electric"
+        >
+          <span className="text-sm text-muted">الدرس التالي ←</span>
+          <span className="mt-1 block font-semibold">{next.title}</span>
+        </Link>
+      )}
+    </nav>
+  );
+}

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Phase 1, tasks 1–2 are done. Task 1 built the Next.js skeleton: RTL layout, Arabic font, color tokens and main navigation. Task 2 added the curriculum data model, draft data, the `/curriculum` axes page and the `/curriculum/[axisSlug]` pages. Lesson content pages, Firebase and accounts don't exist yet. The other sections are explicit "not built yet" placeholders.
+Phase 1, tasks 1–3 are done. Task 1 built the Next.js skeleton: RTL layout, Arabic font, color tokens and main navigation. Task 2 added the curriculum data model, draft data, the `/curriculum` axes page and the `/curriculum/[axisSlug]` pages. Task 3 added the lesson page frame at `/curriculum/[axisSlug]/[lessonSlug]` with the 10 spec tabs. It has no lesson content yet: the owner hasn't prepared lessons, so don't write lesson content unless asked. Firebase and accounts don't exist yet. The other sections are explicit "not built yet" placeholders.
 
 Reference docs:
 
@@ -32,6 +32,7 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
 - `src/app/` — App Router routes. One folder per main section (`dashboard`, `curriculum`, `lab`, `exercises`, `troubleshooting`, `community`, `assistant`, `bac`).
 - `src/lib/navigation.ts` — single source for main-nav labels, descriptions and the build phase of each section. The header, the home page cards and `SectionPlaceholder` all read from it.
 - `src/lib/curriculum/` — curriculum model. `types.ts` mirrors the future Firestore collections. `draft-data.ts` is the temporary, non-official data copied from `docs/curriculum.md`. Pages must go through `getCurriculum()` / `getAxisBySlug()` in `index.ts`, never import `draft-data.ts` directly, so swapping to Firestore only touches `index.ts`. In the code, an "axis" (محور) corresponds to `curriculumUnits`. Optional fields (summary, prerequisites, difficulty) stay empty until reviewed content exists.
+- `src/lib/curriculum/lesson-tabs.ts` — the 10 lesson tabs (id, label, placeholder). Tab ids double as URL fragments (`#math`), so renaming one breaks shared links. `LessonTabs` is the only client component on the lesson page. Panels are server-rendered and passed in as props. A tab with no content shows its placeholder. "Glossary" and "related" already show the data that exists (French term, previous/next lesson).
 - `ProvisionalNotice` must stay visible while `version.provisional` is true.
 - `src/app/globals.css` — Tailwind v4 `@theme` color tokens (`navy`, `electric`, `surface`, `line`, `ink`, `muted`, `warn`, `ok`) and the Arabic font variable. Use these tokens, not raw hex colors.
 - Use logical Tailwind utilities (`ms-`/`me-`/`ps-`/`pe-`, `start`/`end`) so layouts stay correct in RTL.
