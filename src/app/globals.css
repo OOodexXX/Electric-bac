@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+/*
+  ألوان الهوية البصرية (القسم 4 في docs/spec.md).
+  تُستعمل في Tailwind بأسماء مثل bg-navy و text-electric و border-line.
+*/
+@theme {
+  --color-navy: #0b1d3a;
+  --color-navy-soft: #13294d;
+  --color-electric: #0891b2;
+  --color-electric-soft: #cff4fc;
+  --color-surface: #f4f7fb;
+  --color-line: #dbe3ee;
+  --color-ink: #10213b;
+  --color-muted: #55657d;
+  --color-warn: #d97706;
+  --color-warn-soft: #fef3c7;
+  --color-ok: #15803d;
+  --color-ok-soft: #dcfce7;
+
+  --font-sans: var(--font-arabic), system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}

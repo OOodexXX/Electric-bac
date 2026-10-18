@@ -1,0 +1,67 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project status
+
+Phase 1, task 1 is done: a Next.js app skeleton with the RTL layout, Arabic font, color tokens and main navigation. The section pages are explicit "not built yet" placeholders. There is no Firebase, data model or test runner yet.
+
+Reference docs:
+
+- `docs/spec.md` — the authoritative spec (Arabic) for **Kahraba Bac**, an interactive Arabic (RTL) learning platform for Algerian 3rd-year secondary students, *Technique Mathématique – Génie Électrique*, preparing for the Bac. Read it before any design or implementation decision; section numbers below refer to it.
+- `docs/anual program.png` — screenshot of a lesson list for the year (memory function, synchronous flip-flops, registers, async counters, timers/Temporisateurs, PIC16F84 programming, single-phase transformer, power amplifiers, three-phase AC, motors, power supply / energy conversion, multi-task GRAFCET). Treat it as a reference input for the curriculum map, **not** the official program.
+- `docs/curriculum.md` — provisional curriculum map: the 8 axes from spec §7 with the image's lessons grouped under them. The grouping is a draft (axis 5 has no lessons yet). Verify it against the official annual distribution before seeding data from it.
+
+## Commands
+
+```bash
+npm install      # install dependencies
+npm run dev      # dev server at http://localhost:3000
+npm run lint     # ESLint
+npm run build    # production build + TypeScript check
+```
+
+There is no test runner yet. Add one (and how to run a single test) when the first logic needing tests lands.
+
+## Code layout
+
+- `src/app/` — App Router routes. One folder per main section (`dashboard`, `curriculum`, `lab`, `exercises`, `troubleshooting`, `community`, `assistant`, `bac`).
+- `src/lib/navigation.ts` — single source for main-nav labels, descriptions and the build phase of each section. The header, the home page cards and `SectionPlaceholder` all read from it.
+- `src/app/globals.css` — Tailwind v4 `@theme` color tokens (`navy`, `electric`, `surface`, `line`, `ink`, `muted`, `warn`, `ok`) and the Arabic font variable. Use these tokens, not raw hex colors.
+- Use logical Tailwind utilities (`ms-`/`me-`/`ps-`/`pe-`, `start`/`end`) so layouts stay correct in RTL.
+
+## Gotchas
+
+- Next.js here is 16.x with Cache Components and Partial Prefetching on. APIs may differ from older versions: see `AGENTS.md` and check `node_modules/next/dist/docs/` before using an unfamiliar API.
+- Windows PowerShell 5.1 `Set-Content -Encoding utf8` writes a BOM. A BOM in `package.json` breaks the Turbopack/Tailwind build, and the error persists until `.next/` is deleted.
+
+## Planned stack (spec §3)
+
+- Next.js (App Router) + React + TypeScript, Tailwind CSS, shadcn/ui, KaTeX or MathJax for equations, SVG/Canvas for circuit and factory drawings.
+- Firebase: Auth, Firestore, Storage, Cloud Functions. AI provider calls go through a separate secure backend; never from the browser.
+- Simulation logic in TypeScript in the browser (no C++).
+
+## Architecture constraints that span the whole codebase
+
+- **Keep these subsystems separate** (§2): lesson content, circuit simulation engine, factory/automation simulation engine, exercise and grading system, AI assistant, community. The circuit engine (electrical laws) and the factory engine (state/event/condition machine driving GRAFCET) are **different models** and must not be merged.
+- **Simulations must be computed, not animated** (§8, §9). Animations reflect the real model state. Ideal-model assumptions and unsupported elements must be shown to the user. Start with a small, verifiable educational circuit engine. Adopt a third-party engine only after a license check.
+- **Curriculum is data, not code** (§7, §15). The hierarchy is year → axis → unit → lesson → experiment → applications, versioned via `curriculumVersions`. Admins edit everything (axes, lessons, exercises, simulations, factory models, puzzles, AI sources) from the admin panel without code changes. Content states: draft, in review, published, archived.
+- **Security is enforced server-side** (§15, §19). Roles are student, community moderator, content editor/teacher and platform admin. They are checked in Firestore/Storage rules and backend functions, never by hiding UI or trusting client-sent uid/role. No public read/write rules. Log admin actions to `adminAuditLogs`. Large files go in Storage, with references in Firestore.
+- **Firestore collections** (§18): users, curriculumVersions, curriculumUnits, lessons, simulations, exercises, exerciseAttempts, solutionSteps, examPapers, examAttempts, studentProgress, posts, comments, votes, reports, notifications, aiKnowledgeSources, announcements, adminAuditLogs. Every lesson stores its curriculum version id. Seed/demo data must be clearly distinguishable from approved content.
+- **Provenance labels matter**: official vs. platform-made solutions; student vs. teacher vs. AI answers in the community. AI answers cite approved sources and must say when no source is found. The AI provider must be swappable or disableable via config.
+- **Low-bandwidth first** (§17): lazy-load simulation engines (never on the home page). Lessons must be readable without running simulations. Keep a PWA path open.
+
+## Content and UX rules
+
+- Arabic UI with full RTL. Keep common French technical terms (GRAFCET, GEMMA, Capteur, Moteur asynchrone…) with an Arabic translation available.
+- Don't present invented content as the official curriculum. The 8 axes in §7 are a provisional map.
+- No page that looks finished but has no working functionality.
+- Grading accepts mathematically equivalent answers with units and rounding, and explains why an answer is wrong.
+
+## Delivery
+
+Build in the phases from §20 (foundation → circuit lab → virtual factory → troubleshooting puzzles → community → AI assistant → Bac exam room). Don't start a new phase while the current one's core features are broken. §21 lists the acceptance scenarios. Tests are expected for calculations, access permissions and APIs. Never claim a feature works without running it.
+
+## Working with the owner
+
+The owner is a beginner developer and writes in Arabic. Reply in Arabic, explain decisions simply, propose a plan and wait for approval before large changes, and keep each task small enough to finish and test in one session.
