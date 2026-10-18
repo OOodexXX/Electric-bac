@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
-import { SectionPlaceholder } from "@/components/SectionPlaceholder";
-import { getNavItem } from "@/lib/navigation";
+import { CircuitEditor } from "@/components/lab/CircuitEditor";
 
-export const metadata: Metadata = { title: getNavItem("/lab").label };
+export const metadata: Metadata = { title: "المختبر" };
 
 export default function LabPage() {
-  return <SectionPlaceholder href="/lab" />;
+  return (
+    <>
+      <h1 className="sr-only">مختبر الدارات</h1>
+      <CircuitEditor />
+    </>
+  );
 }

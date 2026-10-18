@@ -1,0 +1,468 @@
+// قائمة عناصر المختبر حسب منهاج السنة الثالثة (انظر docs/decisions.md).
+// الإحداثيات بوحدات الشبكة (خلية الشبكة = GRID بكسل)، والأصل (0,0) هو مركز العنصر.
+
+export const GRID = 20;
+
+export type Terminal = { name: string; x: number; y: number };
+
+export type PropDef =
+  | { key: string; label: string; type: "number"; unit: string; default: number; min?: number }
+  | { key: string; label: string; type: "boolean"; default: boolean; on: string; off: string };
+
+export type CategoryId =
+  | "basics"
+  | "measure"
+  | "logic"
+  | "memory"
+  | "timing"
+  | "electronics"
+  | "power";
+
+export const CATEGORIES: { id: CategoryId; label: string }[] = [
+  { id: "basics", label: "أساسيات" },
+  { id: "measure", label: "أجهزة القياس" },
+  { id: "logic", label: "المنطق" },
+  { id: "memory", label: "الذاكرة والعد" },
+  { id: "timing", label: "الزمن" },
+  { id: "electronics", label: "الإلكترونيات" },
+  { id: "power", label: "الطاقة والتيار المتناوب" },
+];
+
+// planned = يمكن رسمه، لكن محرك المحاكاة لا يدعمه بعد.
+export type SimulationSupport = "planned" | "supported";
+
+export type ComponentDef = {
+  label: string;
+  french: string;
+  category: CategoryId;
+  prefix: string;
+  terminals: Terminal[];
+  // مستطيل الإحاطة بالبكسل، يُستعمل للتحديد والنقر.
+  box: { x: number; y: number; w: number; h: number };
+  props: PropDef[];
+  // الخاصية التي تُكتب بجانب العنصر على اللوحة.
+  mainProp?: string;
+  simulation: SimulationSupport;
+};
+
+const twoTerminal: Terminal[] = [
+  { name: "1", x: -2, y: 0 },
+  { name: "2", x: 2, y: 0 },
+];
+const twoBox = { x: -40, y: -16, w: 80, h: 32 };
+
+const gate2: Terminal[] = [
+  { name: "A", x: -3, y: -1 },
+  { name: "B", x: -3, y: 1 },
+  { name: "S", x: 3, y: 0 },
+];
+const gateBox = { x: -60, y: -32, w: 120, h: 64 };
+
+const outputs4 = (x: number): Terminal[] =>
+  [0, 1, 2, 3].map((i) => ({ name: `Q${i}`, x, y: -3 + i * 2 }));
+
+const def = (d: Omit<ComponentDef, "simulation">): ComponentDef => ({ ...d, simulation: "planned" });
+
+export const CATALOG = {
+  // أساسيات
+  dc_source: def({
+    label: "مولد جهد مستمر",
+    french: "Générateur de tension continue",
+    category: "basics",
+    prefix: "G",
+    terminals: [
+      { name: "+", x: -2, y: 0 },
+      { name: "−", x: 2, y: 0 },
+    ],
+    box: { x: -40, y: -24, w: 80, h: 44 },
+    props: [{ key: "voltage", label: "الجهد", type: "number", unit: "V", default: 12, min: 0 }],
+    mainProp: "voltage",
+  }),
+  resistor: def({
+    label: "مقاومة",
+    french: "Résistance",
+    category: "basics",
+    prefix: "R",
+    terminals: twoTerminal,
+    box: twoBox,
+    props: [{ key: "resistance", label: "المقاومة", type: "number", unit: "Ω", default: 1000, min: 0 }],
+    mainProp: "resistance",
+  }),
+  rheostat: def({
+    label: "مقاومة متغيرة",
+    french: "Rhéostat",
+    category: "basics",
+    prefix: "Rh",
+    terminals: twoTerminal,
+    box: { x: -40, y: -20, w: 80, h: 40 },
+    props: [{ key: "resistance", label: "المقاومة", type: "number", unit: "Ω", default: 100, min: 0 }],
+    mainProp: "resistance",
+  }),
+  switch: def({
+    label: "قاطعة",
+    french: "Interrupteur",
+    category: "basics",
+    prefix: "K",
+    terminals: twoTerminal,
+    box: twoBox,
+    props: [{ key: "closed", label: "الحالة", type: "boolean", default: false, on: "مغلقة", off: "مفتوحة" }],
+  }),
+  push_button: def({
+    label: "زر ضاغط",
+    french: "Bouton poussoir",
+    category: "basics",
+    prefix: "BP",
+    terminals: twoTerminal,
+    box: { x: -40, y: -20, w: 80, h: 36 },
+    props: [{ key: "pressed", label: "الحالة", type: "boolean", default: false, on: "مضغوط", off: "محرر" }],
+  }),
+  lamp: def({
+    label: "مصباح",
+    french: "Lampe",
+    category: "basics",
+    prefix: "H",
+    terminals: twoTerminal,
+    box: twoBox,
+    props: [
+      { key: "ratedVoltage", label: "الجهد الاسمي", type: "number", unit: "V", default: 12, min: 0 },
+      { key: "ratedPower", label: "الاستطاعة الاسمية", type: "number", unit: "W", default: 5, min: 0 },
+    ],
+  }),
+  ground: def({
+    label: "أرضي",
+    french: "Masse",
+    category: "basics",
+    prefix: "M",
+    terminals: [{ name: "0", x: 0, y: 0 }],
+    box: { x: -16, y: -4, w: 32, h: 28 },
+    props: [],
+  }),
+
+  // أجهزة القياس
+  ammeter: def({
+    label: "أمبيرمتر",
+    french: "Ampèremètre",
+    category: "measure",
+    prefix: "A",
+    terminals: twoTerminal,
+    box: twoBox,
+    props: [],
+  }),
+  voltmeter: def({
+    label: "فولطمتر",
+    french: "Voltmètre",
+    category: "measure",
+    prefix: "V",
+    terminals: twoTerminal,
+    box: twoBox,
+    props: [],
+  }),
+  oscilloscope: def({
+    label: "راسم الاهتزاز",
+    french: "Oscilloscope",
+    category: "measure",
+    prefix: "Osc",
+    terminals: [
+      { name: "Y1", x: -3, y: -1 },
+      { name: "Y2", x: -3, y: 1 },
+      { name: "⏚", x: 0, y: 3 },
+    ],
+    box: { x: -60, y: -40, w: 100, h: 100 },
+    props: [],
+  }),
+
+  // المنطق
+  logic_input: def({
+    label: "مدخل منطقي",
+    french: "Entrée logique",
+    category: "logic",
+    prefix: "IN",
+    terminals: [{ name: "S", x: 2, y: 0 }],
+    box: { x: -28, y: -16, w: 68, h: 32 },
+    props: [{ key: "high", label: "القيمة", type: "boolean", default: false, on: "1", off: "0" }],
+  }),
+  logic_probe: def({
+    label: "مبيّن منطقي",
+    french: "Indicateur logique",
+    category: "logic",
+    prefix: "OUT",
+    terminals: [{ name: "E", x: -2, y: 0 }],
+    box: { x: -40, y: -16, w: 56, h: 32 },
+    props: [],
+  }),
+  not_gate: def({
+    label: "بوابة NON",
+    french: "Porte NON",
+    category: "logic",
+    prefix: "U",
+    terminals: [
+      { name: "A", x: -3, y: 0 },
+      { name: "S", x: 3, y: 0 },
+    ],
+    box: { x: -60, y: -24, w: 120, h: 48 },
+    props: [],
+  }),
+  and_gate: def({ label: "بوابة ET", french: "Porte ET", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
+  or_gate: def({ label: "بوابة OU", french: "Porte OU", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
+  nand_gate: def({ label: "بوابة NON-ET", french: "Porte NON-ET", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
+  nor_gate: def({ label: "بوابة NON-OU", french: "Porte NON-OU", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
+  xor_gate: def({ label: "بوابة OU المقصية", french: "Porte OU exclusif", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
+
+  // الذاكرة والعد
+  rs_latch: def({
+    label: "قلاب RS",
+    french: "Bascule RS",
+    category: "memory",
+    prefix: "B",
+    terminals: [
+      { name: "S", x: -3, y: -1 },
+      { name: "R", x: -3, y: 1 },
+      { name: "Q", x: 3, y: -1 },
+      { name: "Q̄", x: 3, y: 1 },
+    ],
+    box: { x: -60, y: -44, w: 120, h: 88 },
+    props: [],
+  }),
+  d_flipflop: def({
+    label: "قلاب D",
+    french: "Bascule D",
+    category: "memory",
+    prefix: "B",
+    terminals: [
+      { name: "D", x: -3, y: -1 },
+      { name: "C", x: -3, y: 1 },
+      { name: "Q", x: 3, y: -1 },
+      { name: "Q̄", x: 3, y: 1 },
+    ],
+    box: { x: -60, y: -44, w: 120, h: 88 },
+    props: [],
+  }),
+  jk_flipflop: def({
+    label: "قلاب JK",
+    french: "Bascule JK",
+    category: "memory",
+    prefix: "B",
+    terminals: [
+      { name: "J", x: -3, y: -2 },
+      { name: "C", x: -3, y: 0 },
+      { name: "K", x: -3, y: 2 },
+      { name: "Q", x: 3, y: -1 },
+      { name: "Q̄", x: 3, y: 1 },
+    ],
+    box: { x: -60, y: -64, w: 120, h: 128 },
+    props: [],
+  }),
+  counter4: def({
+    label: "عداد 4 بت",
+    french: "Compteur 4 bits",
+    category: "memory",
+    prefix: "CT",
+    terminals: [{ name: "C", x: -3, y: -1 }, { name: "R", x: -3, y: 1 }, ...outputs4(3)],
+    box: { x: -60, y: -84, w: 120, h: 168 },
+    props: [],
+  }),
+  shift_register4: def({
+    label: "سجل إزاحة 4 بت",
+    french: "Registre à décalage 4 bits",
+    category: "memory",
+    prefix: "RG",
+    terminals: [{ name: "D", x: -3, y: -1 }, { name: "C", x: -3, y: 1 }, ...outputs4(3)],
+    box: { x: -60, y: -84, w: 120, h: 168 },
+    props: [],
+  }),
+
+  // الزمن
+  capacitor: def({
+    label: "مكثفة",
+    french: "Condensateur",
+    category: "timing",
+    prefix: "C",
+    terminals: twoTerminal,
+    box: twoBox,
+    props: [{ key: "capacitance", label: "السعة", type: "number", unit: "F", default: 100e-6, min: 0 }],
+    mainProp: "capacitance",
+  }),
+  inductor: def({
+    label: "وشيعة",
+    french: "Bobine",
+    category: "timing",
+    prefix: "L",
+    terminals: twoTerminal,
+    box: twoBox,
+    props: [{ key: "inductance", label: "الذاتية", type: "number", unit: "H", default: 10e-3, min: 0 }],
+    mainProp: "inductance",
+  }),
+  timer555: def({
+    label: "مؤجل NE555",
+    french: "Temporisateur NE555",
+    category: "timing",
+    prefix: "U",
+    terminals: [
+      { name: "TRIG", x: -4, y: -2 },
+      { name: "THR", x: -4, y: 0 },
+      { name: "DIS", x: -4, y: 2 },
+      { name: "OUT", x: 4, y: -2 },
+      { name: "RST", x: 4, y: 0 },
+      { name: "CV", x: 4, y: 2 },
+      { name: "VCC", x: 0, y: -4 },
+      { name: "GND", x: 0, y: 4 },
+    ],
+    box: { x: -80, y: -80, w: 160, h: 160 },
+    props: [],
+  }),
+
+  // الإلكترونيات
+  diode: def({
+    label: "ثنائي",
+    french: "Diode",
+    category: "electronics",
+    prefix: "D",
+    terminals: [
+      { name: "A", x: -2, y: 0 },
+      { name: "K", x: 2, y: 0 },
+    ],
+    box: twoBox,
+    props: [],
+  }),
+  zener: def({
+    label: "ثنائي زينر",
+    french: "Diode Zener",
+    category: "electronics",
+    prefix: "DZ",
+    terminals: [
+      { name: "A", x: -2, y: 0 },
+      { name: "K", x: 2, y: 0 },
+    ],
+    box: twoBox,
+    props: [{ key: "zenerVoltage", label: "جهد زينر", type: "number", unit: "V", default: 5.1, min: 0 }],
+    mainProp: "zenerVoltage",
+  }),
+  led: def({
+    label: "ثنائي ضوئي (LED)",
+    french: "Diode électroluminescente",
+    category: "electronics",
+    prefix: "LED",
+    terminals: [
+      { name: "A", x: -2, y: 0 },
+      { name: "K", x: 2, y: 0 },
+    ],
+    box: { x: -40, y: -28, w: 80, h: 44 },
+    props: [],
+  }),
+  npn: def({
+    label: "ترانزستور NPN",
+    french: "Transistor NPN",
+    category: "electronics",
+    prefix: "T",
+    terminals: [
+      { name: "B", x: -2, y: 0 },
+      { name: "C", x: 1, y: -2 },
+      { name: "E", x: 1, y: 2 },
+    ],
+    box: { x: -40, y: -40, w: 72, h: 80 },
+    props: [],
+  }),
+  nmos: def({
+    label: "ترانزستور MOSFET (N)",
+    french: "MOSFET canal N",
+    category: "electronics",
+    prefix: "T",
+    terminals: [
+      { name: "G", x: -2, y: 0 },
+      { name: "D", x: 1, y: -2 },
+      { name: "S", x: 1, y: 2 },
+    ],
+    box: { x: -40, y: -40, w: 72, h: 80 },
+    props: [],
+  }),
+  thyristor: def({
+    label: "ثايرستور",
+    french: "Thyristor",
+    category: "electronics",
+    prefix: "Th",
+    terminals: [
+      { name: "A", x: -2, y: 0 },
+      { name: "K", x: 2, y: 0 },
+      { name: "G", x: 1, y: 2 },
+    ],
+    box: { x: -40, y: -16, w: 80, h: 56 },
+    props: [],
+  }),
+  opamp: def({
+    label: "مضخم عملي",
+    french: "Amplificateur opérationnel",
+    category: "electronics",
+    prefix: "AO",
+    terminals: [
+      { name: "−", x: -3, y: -1 },
+      { name: "+", x: -3, y: 1 },
+      { name: "S", x: 3, y: 0 },
+    ],
+    box: { x: -60, y: -44, w: 120, h: 88 },
+    props: [],
+  }),
+
+  // الطاقة والتيار المتناوب
+  ac_source: def({
+    label: "مولد جهد متناوب",
+    french: "Générateur de tension alternative",
+    category: "power",
+    prefix: "G",
+    terminals: twoTerminal,
+    box: twoBox,
+    props: [
+      { key: "voltage", label: "القيمة المنتجة", type: "number", unit: "V", default: 12, min: 0 },
+      { key: "frequency", label: "التواتر", type: "number", unit: "Hz", default: 50, min: 0 },
+    ],
+    mainProp: "voltage",
+  }),
+  transformer: def({
+    label: "محول أحادي الطور",
+    french: "Transformateur monophasé",
+    category: "power",
+    prefix: "TR",
+    terminals: [
+      { name: "P1", x: -3, y: -2 },
+      { name: "P2", x: -3, y: 2 },
+      { name: "S1", x: 3, y: -2 },
+      { name: "S2", x: 3, y: 2 },
+    ],
+    box: { x: -60, y: -44, w: 120, h: 88 },
+    props: [{ key: "ratio", label: "نسبة التحويل m", type: "number", unit: "", default: 0.1, min: 0 }],
+    mainProp: "ratio",
+  }),
+  three_phase_source: def({
+    label: "منبع ثلاثي الطور",
+    french: "Source triphasée",
+    category: "power",
+    prefix: "G",
+    terminals: [
+      { name: "L1", x: 3, y: -3 },
+      { name: "L2", x: 3, y: -1 },
+      { name: "L3", x: 3, y: 1 },
+      { name: "N", x: 3, y: 3 },
+    ],
+    box: { x: -40, y: -72, w: 104, h: 144 },
+    props: [
+      { key: "voltage", label: "الجهد البسيط", type: "number", unit: "V", default: 230, min: 0 },
+      { key: "frequency", label: "التواتر", type: "number", unit: "Hz", default: 50, min: 0 },
+    ],
+    mainProp: "voltage",
+  }),
+} satisfies Record<string, ComponentDef>;
+
+export type ComponentKind = keyof typeof CATALOG;
+
+export const COMPONENT_KINDS = Object.keys(CATALOG) as ComponentKind[];
+
+export function isComponentKind(value: unknown): value is ComponentKind {
+  return typeof value === "string" && value in CATALOG;
+}
+
+export function getDef(kind: ComponentKind): ComponentDef {
+  return CATALOG[kind];
+}
+
+export function defaultProps(kind: ComponentKind): Record<string, number | boolean> {
+  return Object.fromEntries(getDef(kind).props.map((p) => [p.key, p.default]));
+}

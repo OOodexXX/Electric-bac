@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Phase 1, tasks 1–3 are done. Task 1 built the Next.js skeleton: RTL layout, Arabic font, color tokens and main navigation. Task 2 added the curriculum data model, draft data, the `/curriculum` axes page and the `/curriculum/[axisSlug]` pages. Task 3 added the lesson page frame at `/curriculum/[axisSlug]/[lessonSlug]` with the 10 spec tabs. It has no lesson content yet: the owner hasn't prepared lessons, so don't write lesson content unless asked. Firebase and accounts don't exist yet. The other sections are explicit "not built yet" placeholders.
+Phase 1, tasks 1–3 are done. Task 1 built the Next.js skeleton: RTL layout, Arabic font, color tokens and main navigation. Task 2 added the curriculum data model, draft data, the `/curriculum` axes page and the `/curriculum/[axisSlug]` pages. Task 3 added the lesson page frame at `/curriculum/[axisSlug]/[lessonSlug]` with the 10 spec tabs. It has no lesson content yet: the owner hasn't prepared lessons, so don't write lesson content unless asked. Lab task 1 (the `/lab` circuit editor without simulation) is also done. Firebase, accounts and the simulation engine don't exist yet. The other sections are explicit "not built yet" placeholders.
 
 Reference docs:
 
@@ -33,6 +33,13 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
 - `src/lib/navigation.ts` — single source for main-nav labels, descriptions and the build phase of each section. The header, the home page cards and `SectionPlaceholder` all read from it.
 - `src/lib/curriculum/` — curriculum model. `types.ts` mirrors the future Firestore collections. `draft-data.ts` is the temporary, non-official data copied from `docs/curriculum.md`. Pages must go through `getCurriculum()` / `getAxisBySlug()` in `index.ts`, never import `draft-data.ts` directly, so swapping to Firestore only touches `index.ts`. In the code, an "axis" (محور) corresponds to `curriculumUnits`. Optional fields (summary, prerequisites, difficulty) stay empty until reviewed content exists.
 - `src/lib/curriculum/lesson-tabs.ts` — the 10 lesson tabs (id, label, placeholder). Tab ids double as URL fragments (`#math`), so renaming one breaks shared links. `LessonTabs` is the only client component on the lesson page. Panels are server-rendered and passed in as props. A tab with no content shows its placeholder. "Glossary" and "related" already show the data that exists (French term, previous/next lesson).
+- `src/lib/circuit/` — the circuit lab model. It is pure TypeScript with no React, and fully unit-tested.
+  - `catalog.ts`: every element's terminals in grid units, box in px, props and `simulation: "planned" | "supported"`. Flip an element to `"supported"` only when the engine really computes it, because the UI shows a "not simulated yet" badge otherwise.
+  - `model.ts`: the circuit (components on grid points, plus axis-aligned wires between grid points), the pure edit operations and `editorReducer` with undo/redo. Connectivity comes from `computeNets`: points join through wires or by coinciding. Crossing wires do not connect. `normalizeWires` splits wires at T-junctions and at terminals. `routeWire` picks the L route that avoids component bodies, so a wire never silently shorts an element. When a component moves or rotates, its attached wire ends follow it.
+  - `storage.ts`: the circuit is saved in `localStorage` (`kahraba.lab.circuit`) and validated on load.
+  - `units.ts`: SI prefix parse/format (`4.7k` ↔ 4700).
+- `src/components/lab/` — the editor UI. `CircuitEditor` holds the SVG canvas (pan/zoom, pointer events) and keyboard shortcuts. `symbols.tsx` has the IEC symbols, drawn in px around the component origin with `currentColor` and `var(--lab-body)` fill. `Palette` and `PropertiesPanel` are the side panels. The canvas is `dir="ltr"`; the rest of the page stays RTL.
+- Next step for the lab: the DC engine (MNA) plus the moving-electrons / current-direction animation required by `docs/decisions.md`.
 - `ProvisionalNotice` must stay visible while `version.provisional` is true.
 - `src/app/globals.css` — Tailwind v4 `@theme` color tokens (`navy`, `electric`, `surface`, `line`, `ink`, `muted`, `warn`, `ok`) and the Arabic font variable. Use these tokens, not raw hex colors.
 - Use logical Tailwind utilities (`ms-`/`me-`/`ps-`/`pe-`, `start`/`end`) so layouts stay correct in RTL.
