@@ -1,0 +1,46 @@
+// نموذج بيانات المنهج (القسم 7 و18 في docs/spec.md).
+// الأسماء تطابق مجموعات Firestore المستقبلية: curriculumVersions / curriculumUnits / lessons.
+
+export type ContentStatus = "draft" | "review" | "published" | "archived";
+
+export type CurriculumVersion = {
+  id: string;
+  title: string;
+  schoolYear: string;
+  stream: string;
+  status: ContentStatus;
+  // true ما دامت الخريطة لم تُراجع مع التوزيع السنوي الرسمي.
+  provisional: boolean;
+  sourceNote: string;
+};
+
+// «المحور» في المنهج. في Firestore سيكون مستندًا في curriculumUnits.
+export type Axis = {
+  id: string;
+  versionId: string;
+  slug: string;
+  order: number;
+  title: string;
+  // اختياري: لا نكتب ملخصًا أو متطلبات أو صعوبة قبل مراجعتها.
+  summary?: string;
+  prerequisites?: string[];
+  difficulty?: 1 | 2 | 3;
+};
+
+export type Lesson = {
+  id: string;
+  versionId: string;
+  axisId: string;
+  slug: string;
+  order: number;
+  title: string;
+  frenchTerm?: string;
+  status: ContentStatus;
+};
+
+export type AxisWithLessons = Axis & { lessons: Lesson[] };
+
+export type Curriculum = {
+  version: CurriculumVersion;
+  axes: AxisWithLessons[];
+};

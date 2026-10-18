@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Phase 1, task 1 is done: a Next.js app skeleton with the RTL layout, Arabic font, color tokens and main navigation. The section pages are explicit "not built yet" placeholders. There is no Firebase, data model or test runner yet.
+Phase 1, tasks 1–2 are done. Task 1 built the Next.js skeleton: RTL layout, Arabic font, color tokens and main navigation. Task 2 added the curriculum data model, draft data, the `/curriculum` axes page and the `/curriculum/[axisSlug]` pages. Lesson content pages, Firebase and accounts don't exist yet. The other sections are explicit "not built yet" placeholders.
 
 Reference docs:
 
@@ -19,14 +19,19 @@ npm install      # install dependencies
 npm run dev      # dev server at http://localhost:3000
 npm run lint     # ESLint
 npm run build    # production build + TypeScript check
+npm test         # Vitest, all tests once
+npx vitest run src/lib/arabic.test.ts   # a single test file
+npx vitest run -t "buildCurriculum"     # tests whose name matches
 ```
 
-There is no test runner yet. Add one (and how to run a single test) when the first logic needing tests lands.
+Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, which maps the `@/` alias).
 
 ## Code layout
 
 - `src/app/` — App Router routes. One folder per main section (`dashboard`, `curriculum`, `lab`, `exercises`, `troubleshooting`, `community`, `assistant`, `bac`).
 - `src/lib/navigation.ts` — single source for main-nav labels, descriptions and the build phase of each section. The header, the home page cards and `SectionPlaceholder` all read from it.
+- `src/lib/curriculum/` — curriculum model. `types.ts` mirrors the future Firestore collections. `draft-data.ts` is the temporary, non-official data copied from `docs/curriculum.md`. Pages must go through `getCurriculum()` / `getAxisBySlug()` in `index.ts`, never import `draft-data.ts` directly, so swapping to Firestore only touches `index.ts`. In the code, an "axis" (محور) corresponds to `curriculumUnits`. Optional fields (summary, prerequisites, difficulty) stay empty until reviewed content exists.
+- `ProvisionalNotice` must stay visible while `version.provisional` is true.
 - `src/app/globals.css` — Tailwind v4 `@theme` color tokens (`navy`, `electric`, `surface`, `line`, `ink`, `muted`, `warn`, `ok`) and the Arabic font variable. Use these tokens, not raw hex colors.
 - Use logical Tailwind utilities (`ms-`/`me-`/`ps-`/`pe-`, `start`/`end`) so layouts stay correct in RTL.
 
