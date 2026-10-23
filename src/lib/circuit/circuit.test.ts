@@ -73,8 +73,11 @@ describe("catalog", () => {
     }
   });
 
-  it("marks nothing as simulated until the engine exists", () => {
-    expect(Object.values(CATALOG).every((d) => d.simulation === "planned")).toBe(true);
+  it("marks exactly the elements the DC engine computes as supported", () => {
+    const supported = COMPONENT_KINDS.filter((k) => CATALOG[k].simulation === "supported").sort();
+    expect(supported).toEqual(
+      ["ammeter", "dc_source", "ground", "lamp", "push_button", "resistor", "rheostat", "switch", "voltmeter"].sort(),
+    );
   });
 });
 

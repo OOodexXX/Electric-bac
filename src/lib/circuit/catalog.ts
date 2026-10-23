@@ -61,12 +61,16 @@ const gateBox = { x: -60, y: -32, w: 120, h: 64 };
 const outputs4 = (x: number): Terminal[] =>
   [0, 1, 2, 3].map((i) => ({ name: `Q${i}`, x, y: -3 + i * 2 }));
 
-const def = (d: Omit<ComponentDef, "simulation">): ComponentDef => ({ ...d, simulation: "planned" });
+const def = (d: Omit<ComponentDef, "simulation"> & { simulation?: SimulationSupport }): ComponentDef => ({
+  simulation: "planned",
+  ...d,
+});
 
 export const CATALOG = {
   // أساسيات
   dc_source: def({
     label: "مولد جهد مستمر",
+    simulation: "supported",
     french: "Générateur de tension continue",
     category: "basics",
     prefix: "G",
@@ -80,6 +84,7 @@ export const CATALOG = {
   }),
   resistor: def({
     label: "مقاومة",
+    simulation: "supported",
     french: "Résistance",
     category: "basics",
     prefix: "R",
@@ -90,6 +95,7 @@ export const CATALOG = {
   }),
   rheostat: def({
     label: "مقاومة متغيرة",
+    simulation: "supported",
     french: "Rhéostat",
     category: "basics",
     prefix: "Rh",
@@ -100,6 +106,7 @@ export const CATALOG = {
   }),
   switch: def({
     label: "قاطعة",
+    simulation: "supported",
     french: "Interrupteur",
     category: "basics",
     prefix: "K",
@@ -109,6 +116,7 @@ export const CATALOG = {
   }),
   push_button: def({
     label: "زر ضاغط",
+    simulation: "supported",
     french: "Bouton poussoir",
     category: "basics",
     prefix: "BP",
@@ -118,6 +126,7 @@ export const CATALOG = {
   }),
   lamp: def({
     label: "مصباح",
+    simulation: "supported",
     french: "Lampe",
     category: "basics",
     prefix: "H",
@@ -130,6 +139,7 @@ export const CATALOG = {
   }),
   ground: def({
     label: "أرضي",
+    simulation: "supported",
     french: "Masse",
     category: "basics",
     prefix: "M",
@@ -141,6 +151,7 @@ export const CATALOG = {
   // أجهزة القياس
   ammeter: def({
     label: "أمبيرمتر",
+    simulation: "supported",
     french: "Ampèremètre",
     category: "measure",
     prefix: "A",
@@ -150,6 +161,7 @@ export const CATALOG = {
   }),
   voltmeter: def({
     label: "فولطمتر",
+    simulation: "supported",
     french: "Voltmètre",
     category: "measure",
     prefix: "V",

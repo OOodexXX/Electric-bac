@@ -3,18 +3,23 @@
 import { useState } from "react";
 import { getDef, type PropDef } from "@/lib/circuit/catalog";
 import type { CircuitComponent, PropValue } from "@/lib/circuit/model";
+import type { ComponentResult } from "@/lib/circuit/simulate";
 import { formatSI, parseSI } from "@/lib/circuit/units";
 
 export type Selection = { type: "component" | "wire"; id: string } | null;
 
 export function PropertiesPanel({
   selected,
+  result,
+  running,
   isWire,
   onChange,
   onRotate,
   onDelete,
 }: {
   selected: CircuitComponent | null;
+  result?: ComponentResult;
+  running: boolean;
   isWire: boolean;
   onChange: (key: string, value: PropValue) => void;
   onRotate: () => void;
@@ -48,6 +53,8 @@ export function PropertiesPanel({
         </p>
       </div>
 
+      {running && result && <Measurements kind={selected.kind} result={result} />}
+
       {def.simulation === "planned" && (
         <p className="rounded-md bg-warn-soft px-2 py-1.5 text-xs text-ink">
           محاكاة هذا العنصر قادمة. يمكنك رسمه الآن، لكنه لا يُحسب بعد.
@@ -71,6 +78,29 @@ export function PropertiesPanel({
         </button>
       </div>
     </div>
+  );
+}
+
+function Measurements({ kind, result }: { kind: CircuitComponent["kind"]; result: ComponentResult }) {
+  // للمولد: نعرض الشدة التي يعطيها (الخارجة من القطب +) والاستطاعة التي يقدمها.
+  const isSource = kind === "dc_source";
+  const rows: [string, string][] = [
+    ["الشدة I", formatSI(Math.abs(result.current), "A")],
+    ["التوتر U", formatSI(Math.abs(result.voltage), "V")],
+    [isSource ? "الاستطاعة المقدمة P" : "الاستطاعة الممتصة P", formatSI(Math.abs(result.power), "W")],
+  ];
+  if (result.brightness !== undefined) rows.push(["نسبة الإضاءة", `${Math.round(result.brightness * 100)}%`]);
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border border-ok/30 bg-ok-soft px-3 py-2 text-sm">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-muted">{k}</dt>
+          <dd dir="ltr" className="text-end font-mono font-semibold">
+            {v}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

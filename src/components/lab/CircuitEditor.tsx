@@ -12,6 +12,7 @@ import {
   type CircuitComponent,
   type Point,
 } from "@/lib/circuit/model";
+import { simulate, type ComponentResult, type SimulationResult } from "@/lib/circuit/simulate";
 import { parseCircuit, serializeCircuit, STORAGE_KEY } from "@/lib/circuit/storage";
 import { formatSI } from "@/lib/circuit/units";
 import { Palette } from "./Palette";
@@ -25,6 +26,7 @@ type Drag =
   | { kind: "move"; id: string; startWorld: Point; origin: Point; to: Point }
   | { kind: "pan"; startClient: Point; startView: View }
   | { kind: "wire"; from: Point; to: Point }
+  | { kind: "hold"; id: string }
   | null;
 
 const MIN_ZOOM = 0.4;
@@ -44,6 +46,9 @@ export function CircuitEditor() {
   const [drag, setDrag] = useState<Drag>(null);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [running, setRunning] = useState(false);
+  // أزرار ضاغطة مضغوطة حاليًا (أثناء التشغيل). حالة مؤقتة لا تُحفظ في السجل.
+  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
   const svgRef = useRef<SVGSVGElement>(null);
 
   // تحميل الدارة المحفوظة في المتصفح، ثم الحفظ بعد كل تعديل.
@@ -69,6 +74,25 @@ export function CircuitEditor() {
   }, [circuit, loaded]);
 
   const nets = useMemo(() => computeNets(circuit), [circuit]);
+
+  // الدارة كما تُعرض وتُحاكى: الأزرار الممسوكة تُعتبر مضغوطة.
+  const live = useMemo(
+    () =>
+      held.size === 0
+        ? circuit
+        : {
+            ...circuit,
+            components: circuit.components.map((c) => (held.has(c.id) ? { ...c, props: { ...c.props, pressed: true } } : c)),
+          },
+    [circuit, held],
+  );
+  const result = useMemo(() => (running ? simulate(live) : null), [running, live]);
+  const flagged = useMemo(() => {
+    if (!result) return new Set<string>();
+    const issues = result.ok ? result.warnings : [...result.errors, ...result.warnings];
+    return new Set(issues.flatMap((i) => i.componentIds));
+  }, [result]);
+  const resultOf = (id: string): ComponentResult | undefined => (result?.ok ? result.components[id] : undefined);
   const selectedComponent =
     selection?.type === "component" ? (circuit.components.find((c) => c.id === selection.id) ?? null) : null;
   const selectedWire = selection?.type === "wire" && circuit.wires.some((w) => w.id === selection.id);
@@ -188,6 +212,16 @@ export function CircuitEditor() {
     e.stopPropagation();
     capture(e);
     setSelection({ type: "component", id: comp.id });
+    // أثناء التشغيل: النقر على القاطعة يغير حالتها، والضغط المستمر على الزر الضاغط يغلقه.
+    if (running && comp.kind === "switch") {
+      dispatch({ type: "setProp", id: comp.id, key: "closed", value: comp.props.closed !== true });
+      return;
+    }
+    if (running && comp.kind === "push_button") {
+      setHeld((h) => new Set(h).add(comp.id));
+      setDrag({ kind: "hold", id: comp.id });
+      return;
+    }
     if (tool === "wire") {
       const at = toGrid(toWorld(e.clientX, e.clientY));
       setDrag({ kind: "wire", from: at, to: at });
@@ -233,7 +267,7 @@ export function CircuitEditor() {
           y: drag.origin.y + Math.round((world.y - drag.startWorld.y) / GRID),
         },
       });
-    } else {
+    } else if (drag.kind === "wire") {
       setDrag({ ...drag, to: toGrid(world) });
     }
   };
@@ -243,9 +277,18 @@ export function CircuitEditor() {
       dispatch({ type: "move", id: drag.id, to: drag.to });
     } else if (drag?.kind === "wire") {
       dispatch({ type: "wire", from: drag.from, to: drag.to });
+    } else if (drag?.kind === "hold") {
+      release(drag.id);
     }
     setDrag(null);
   };
+
+  const release = (id: string) =>
+    setHeld((h) => {
+      const next = new Set(h);
+      next.delete(id);
+      return next;
+    });
 
   const newCircuit = () => {
     if (circuit.components.length + circuit.wires.length === 0) return;
@@ -289,6 +332,11 @@ export function CircuitEditor() {
           onRotate={rotateSelection}
           onDelete={deleteSelection}
           onNew={newCircuit}
+          running={running}
+          onToggleRun={() => {
+            setRunning((r) => !r);
+            setHeld(new Set());
+          }}
         />
 
         <div dir="ltr" className="relative h-[60vh] min-h-80 flex-1 lg:h-auto">
@@ -306,7 +354,10 @@ export function CircuitEditor() {
             style={{ touchAction: "none", cursor: svgCursor, background: "#f6f8fb" }}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
-            onPointerCancel={() => setDrag(null)}
+            onPointerCancel={() => {
+              if (drag?.kind === "hold") release(drag.id);
+              setDrag(null);
+            }}
             onPointerLeave={() => setCursor(null)}
           >
             <defs>
@@ -349,7 +400,7 @@ export function CircuitEditor() {
               ))}
 
               {/* العناصر */}
-              {circuit.components.map((comp) => {
+              {live.components.map((comp) => {
                 const moving = drag?.kind === "move" && drag.id === comp.id;
                 const shown = moving ? { ...comp, x: drag.to.x, y: drag.to.y } : comp;
                 return (
@@ -358,6 +409,8 @@ export function CircuitEditor() {
                     comp={shown}
                     selected={selection?.type === "component" && selection.id === comp.id}
                     dimmed={moving}
+                    flagged={flagged.has(comp.id)}
+                    result={resultOf(comp.id)}
                     onDown={(e) => onComponentDown(e, comp)}
                     onTerminalDown={onTerminalDown}
                   />
@@ -393,6 +446,8 @@ export function CircuitEditor() {
             </g>
           </svg>
 
+          {result && <StatusBar result={result} />}
+
           {circuit.components.length === 0 && circuit.wires.length === 0 && !placing && (
             <div dir="rtl" className="pointer-events-none absolute inset-x-0 top-6 mx-auto w-fit rounded-md bg-white/90 px-4 py-2 text-sm text-muted shadow-sm">
               اللوحة فارغة. اختر عنصرًا من القائمة لتبدأ.
@@ -404,6 +459,8 @@ export function CircuitEditor() {
       <aside className="order-2 border-line bg-white p-3 lg:order-none lg:border-s">
         <PropertiesPanel
           selected={selectedComponent}
+          result={selectedComponent ? resultOf(selectedComponent.id) : undefined}
+          running={running}
           isWire={selectedWire}
           onChange={(key, value) => selectedComponent && dispatch({ type: "setProp", id: selectedComponent.id, key, value })}
           onRotate={rotateSelection}
@@ -418,17 +475,30 @@ function PlacedComponent({
   comp,
   selected,
   dimmed,
+  flagged,
+  result,
   onDown,
   onTerminalDown,
 }: {
   comp: CircuitComponent;
   selected: boolean;
   dimmed: boolean;
+  flagged: boolean;
+  result?: ComponentResult;
   onDown: (e: ReactPointerEvent) => void;
   onTerminalDown: (e: ReactPointerEvent, p: Point) => void;
 }) {
   const def = getDef(comp.kind);
-  const color = selected ? "#0891b2" : "#1e293b";
+  const color = flagged ? "#d97706" : selected ? "#0891b2" : "#1e293b";
+  // موضع القراءة: تحت العنصر الأفقي، وبجانب العنصر العمودي حتى لا تغطي ما تحته.
+  const rotated = [
+    { x: def.box.x, y: def.box.y },
+    { x: def.box.x + def.box.w, y: def.box.y + def.box.h },
+  ].map((p) => rotatePoint(p, comp.rotation));
+  const vertical = comp.rotation % 2 === 1;
+  const readingCenter = vertical
+    ? { x: comp.x * GRID + Math.max(...rotated.map((p) => p.x)) + 40, y: comp.y * GRID }
+    : { x: comp.x * GRID, y: comp.y * GRID + Math.max(...rotated.map((p) => p.y)) + 12 };
 
   // موضع الاسم: فوق مستطيل الإحاطة بعد الدوران.
   const corners = [
@@ -463,8 +533,36 @@ function PlacedComponent({
           strokeDasharray="4 3"
           rx={4}
         />
+        {comp.kind === "lamp" && result?.brightness !== undefined && result.brightness > 0.001 && (
+          <circle r={22} fill="#facc15" stroke="none" opacity={Math.min(1, 0.15 + 0.75 * Math.sqrt(result.brightness))} />
+        )}
         <ComponentSymbol kind={comp.kind} props={comp.props} />
       </g>
+
+      {result?.reading && (
+        <g pointerEvents="none">
+          <rect
+            x={readingCenter.x - 34}
+            y={readingCenter.y - 9}
+            width={68}
+            height={18}
+            rx={4}
+            fill="#0b1d3a"
+          />
+          <text
+            x={readingCenter.x}
+            y={readingCenter.y}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={11}
+            fontWeight={600}
+            fill="#cff4fc"
+            fontFamily="ui-monospace, monospace"
+          >
+            {result.reading.text}
+          </text>
+        </g>
+      )}
 
       <text
         x={comp.x * GRID}
@@ -510,6 +608,8 @@ function Toolbar({
   onRotate,
   onDelete,
   onNew,
+  running,
+  onToggleRun,
 }: {
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -524,6 +624,8 @@ function Toolbar({
   onRotate: () => void;
   onDelete: () => void;
   onNew: () => void;
+  running: boolean;
+  onToggleRun: () => void;
 }) {
   const btn = "rounded-md border border-line bg-white px-2.5 py-1.5 text-sm hover:border-electric disabled:cursor-not-allowed disabled:opacity-40";
   return (
@@ -577,16 +679,50 @@ function Toolbar({
       </button>
 
       <div className="ms-auto flex items-center gap-2">
-        <span className="hidden text-xs text-muted sm:inline">المحرك يأتي في المهمة التالية</span>
         <button
           type="button"
-          disabled
-          className="rounded-md bg-ok px-4 py-1.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-          title="محرك المحاكاة لم يُبنَ بعد"
+          aria-pressed={running}
+          onClick={onToggleRun}
+          className={`rounded-md px-4 py-1.5 text-sm font-semibold text-white hover:opacity-90 ${running ? "bg-warn" : "bg-ok"}`}
         >
-          ▶ تشغيل
+          {running ? "■ إيقاف" : "▶ تشغيل"}
         </button>
       </div>
+    </div>
+  );
+}
+
+function StatusBar({ result }: { result: SimulationResult }) {
+  const issues = result.ok ? result.warnings : [...result.errors, ...result.warnings];
+  const tone = !result.ok
+    ? "border-red-300 bg-red-50 text-red-900"
+    : result.warnings.length > 0
+      ? "border-warn/40 bg-warn-soft text-ink"
+      : "border-ok/30 bg-ok-soft text-ink";
+  return (
+    <div
+      dir="rtl"
+      role="status"
+      aria-live="polite"
+      className={`absolute inset-x-3 bottom-3 z-10 max-h-40 overflow-y-auto rounded-md border px-3 py-2 text-sm shadow-sm ${tone}`}
+    >
+      {result.ok ? (
+        <p className="font-semibold">الدارة تعمل.</p>
+      ) : (
+        <p className="font-semibold">لا يمكن تشغيل الدارة:</p>
+      )}
+      {issues.length > 0 && (
+        <ul className="mt-1 list-disc space-y-0.5 ps-5">
+          {issues.map((issue, i) => (
+            <li key={i}>{issue.message}</li>
+          ))}
+        </ul>
+      )}
+      {result.ok && (
+        <p className="mt-1 text-xs text-muted">
+          نموذج مثالي: مولد بلا مقاومة داخلية، أسلاك بلا مقاومة، فولطمتر بمقاومة لانهائية، ومصباح بمقاومة ثابتة. انقر على عنصر لترى الشدة والتوتر فيه، وانقر على القاطعة لفتحها أو غلقها.
+        </p>
+      )}
     </div>
   );
 }
