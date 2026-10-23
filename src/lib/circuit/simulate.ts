@@ -55,6 +55,7 @@ function isConductor(c: CircuitComponent): boolean {
     case "push_button":
       return c.props.pressed === true;
     case "ammeter":
+    case "wattmeter": // الوشيعة الأمبيرمترية (I1 → I2) موصولة على التسلسل
       return true;
     default:
       return false;
@@ -295,6 +296,13 @@ export function simulate(circuit: Circuit): SimulationResult {
     }
     if (c.kind === "ammeter") result.reading = { value: current, unit: "A", text: formatSI(current, "A") };
     if (c.kind === "voltmeter") result.reading = { value: shownVoltage, unit: "V", text: formatSI(shownVoltage, "V") };
+    if (c.kind === "wattmeter") {
+      // الوشيعة الفولطمترية (U1 − U2) بمقاومة لانهائية: P = U × I.
+      const u = cleanVoltage(V(t[2]) - V(t[3]));
+      result.voltage = u;
+      result.power = u * current;
+      result.reading = { value: result.power, unit: "W", text: formatSI(result.power, "W") };
+    }
     components[c.id] = result;
   }
 

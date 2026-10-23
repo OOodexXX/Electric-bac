@@ -272,6 +272,30 @@ describe("simulate: switches and special cases", () => {
     expect(res.voltageAt({ x: -2, y: 0 })).toBeCloseTo(12, 6);
   });
 
+  it("measures power with a wattmeter (P = U × I)", () => {
+    const b = build();
+    b.add("dc_source", 0, 0, { voltage: 12 });
+    const r = b.add("resistor", 0, 6, { resistance: 1000 }); // (-2,6) (2,6)
+    const w = b.add("wattmeter", 6, 10); // I1 (4,10) I2 (8,10) U1 (5,12) U2 (7,12)
+    b.wire({ x: -2, y: 0 }, { x: -2, y: 6 });
+    b.wire({ x: 2, y: 6 }, { x: 4, y: 6 });
+    b.wire({ x: 4, y: 6 }, { x: 4, y: 10 });
+    b.wire({ x: 8, y: 10 }, { x: 8, y: 0 });
+    b.wire({ x: 8, y: 0 }, { x: 2, y: 0 });
+    b.wire({ x: 5, y: 12 }, { x: 5, y: 14 });
+    b.wire({ x: 5, y: 14 }, { x: -2, y: 14 });
+    b.wire({ x: -2, y: 14 }, { x: -2, y: 6 });
+    b.wire({ x: 7, y: 12 }, { x: 7, y: 16 });
+    b.wire({ x: 7, y: 16 }, { x: 2, y: 16 });
+    b.wire({ x: 2, y: 16 }, { x: 2, y: 6 });
+    const res = ok(simulate(b.circuit));
+    expect(res.components[r].current).toBeCloseTo(0.012, 6);
+    expect(res.components[w].current).toBeCloseTo(0.012, 6);
+    expect(res.components[w].voltage).toBeCloseTo(12, 3);
+    expect(res.components[w].reading?.value).toBeCloseTo(0.144, 4);
+    expect(res.components[w].reading?.text).toBe("144 mW");
+  });
+
   it("keeps wire resistance negligible", () => {
     expect(CONDUCTOR_RESISTANCE).toBeLessThan(1e-3);
   });

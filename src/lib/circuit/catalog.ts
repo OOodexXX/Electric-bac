@@ -16,6 +16,7 @@ export type CategoryId =
   | "memory"
   | "timing"
   | "electronics"
+  | "acquisition"
   | "power";
 
 export const CATEGORIES: { id: CategoryId; label: string }[] = [
@@ -25,6 +26,7 @@ export const CATEGORIES: { id: CategoryId; label: string }[] = [
   { id: "memory", label: "الذاكرة والعد" },
   { id: "timing", label: "الزمن" },
   { id: "electronics", label: "الإلكترونيات" },
+  { id: "acquisition", label: "اكتساب المعلومات" },
   { id: "power", label: "الطاقة والتيار المتناوب" },
 ];
 
@@ -460,6 +462,168 @@ export const CATALOG = {
       { key: "frequency", label: "التواتر", type: "number", unit: "Hz", default: 50, min: 0 },
     ],
     mainProp: "voltage",
+  }),
+  // عناصر أضيفت حسب التوزيع السنوي الرسمي (docs/document.pdf)
+  wattmeter: def({
+    label: "واطمتر",
+    simulation: "supported",
+    french: "Wattmètre",
+    category: "measure",
+    prefix: "W",
+    terminals: [
+      { name: "I1", x: -2, y: 0 },
+      { name: "I2", x: 2, y: 0 },
+      { name: "U1", x: -1, y: 2 },
+      { name: "U2", x: 1, y: 2 },
+    ],
+    box: { x: -40, y: -20, w: 80, h: 64 },
+    props: [],
+  }),
+  clock: def({
+    label: "مولد ساعة",
+    french: "Horloge",
+    category: "logic",
+    prefix: "CLK",
+    terminals: [{ name: "S", x: 2, y: 0 }],
+    box: { x: -28, y: -16, w: 68, h: 32 },
+    props: [{ key: "frequency", label: "التواتر", type: "number", unit: "Hz", default: 1, min: 0 }],
+    mainProp: "frequency",
+  }),
+  t_flipflop: def({
+    label: "قلاب T",
+    french: "Bascule T",
+    category: "memory",
+    prefix: "B",
+    terminals: [
+      { name: "T", x: -3, y: -1 },
+      { name: "C", x: -3, y: 1 },
+      { name: "Q", x: 3, y: -1 },
+      { name: "Q̄", x: 3, y: 1 },
+    ],
+    box: { x: -60, y: -44, w: 120, h: 88 },
+    props: [],
+  }),
+  rsh_flipflop: def({
+    label: "قلاب RSH",
+    french: "Bascule RSH",
+    category: "memory",
+    prefix: "B",
+    terminals: [
+      { name: "S", x: -3, y: -2 },
+      { name: "H", x: -3, y: 0 },
+      { name: "R", x: -3, y: 2 },
+      { name: "Q", x: 3, y: -1 },
+      { name: "Q̄", x: 3, y: 1 },
+    ],
+    box: { x: -60, y: -64, w: 120, h: 128 },
+    props: [],
+  }),
+  relay: def({
+    label: "مرحل",
+    french: "Relais",
+    category: "basics",
+    prefix: "KA",
+    terminals: [
+      { name: "A1", x: -3, y: -1 },
+      { name: "A2", x: -3, y: 1 },
+      { name: "13", x: 3, y: -1 },
+      { name: "14", x: 3, y: 1 },
+    ],
+    box: { x: -60, y: -32, w: 120, h: 64 },
+    props: [],
+  }),
+  triac: def({
+    label: "ترياك",
+    french: "Triac",
+    category: "electronics",
+    prefix: "Tr",
+    terminals: [
+      { name: "A1", x: -2, y: 0 },
+      { name: "A2", x: 2, y: 0 },
+      { name: "G", x: -1, y: 2 },
+    ],
+    box: { x: -40, y: -16, w: 80, h: 56 },
+    props: [],
+  }),
+  optotriac: def({
+    label: "ترياك ضوئي",
+    french: "Optotriac",
+    category: "electronics",
+    prefix: "U",
+    terminals: [
+      { name: "A", x: -3, y: -1 },
+      { name: "K", x: -3, y: 1 },
+      { name: "A1", x: 3, y: -1 },
+      { name: "A2", x: 3, y: 1 },
+    ],
+    box: { x: -60, y: -36, w: 120, h: 72 },
+    props: [],
+  }),
+  darlington: def({
+    label: "تركيب دارلنغتون",
+    french: "Montage Darlington",
+    category: "electronics",
+    prefix: "T",
+    terminals: [
+      { name: "B", x: -2, y: 0 },
+      { name: "C", x: 1, y: -2 },
+      { name: "E", x: 1, y: 2 },
+    ],
+    box: { x: -40, y: -40, w: 72, h: 80 },
+    props: [],
+  }),
+  inductive_sensor: def({
+    label: "ملتقط جوار حثي",
+    french: "Détecteur de proximité inductif",
+    category: "acquisition",
+    prefix: "S",
+    terminals: [
+      { name: "+", x: -2, y: -1 },
+      { name: "−", x: -2, y: 1 },
+      { name: "S", x: 2, y: 0 },
+    ],
+    box: { x: -40, y: -32, w: 80, h: 64 },
+    props: [],
+  }),
+  capacitive_sensor: def({
+    label: "ملتقط جوار سعوي",
+    french: "Détecteur de proximité capacitif",
+    category: "acquisition",
+    prefix: "S",
+    terminals: [
+      { name: "+", x: -2, y: -1 },
+      { name: "−", x: -2, y: 1 },
+      { name: "S", x: 2, y: 0 },
+    ],
+    box: { x: -40, y: -32, w: 80, h: 64 },
+    props: [],
+  }),
+  async_motor: def({
+    label: "محرك لاتزامني ثلاثي الطور",
+    french: "Moteur asynchrone triphasé",
+    category: "power",
+    prefix: "M",
+    terminals: [
+      { name: "U", x: -1, y: -3 },
+      { name: "V", x: 0, y: -3 },
+      { name: "W", x: 1, y: -3 },
+    ],
+    box: { x: -32, y: -60, w: 64, h: 92 },
+    props: [],
+  }),
+  stepper_motor: def({
+    label: "محرك خطوة/خطوة",
+    french: "Moteur pas à pas",
+    category: "power",
+    prefix: "M",
+    terminals: [
+      { name: "A", x: -3, y: -3 },
+      { name: "B", x: -3, y: -1 },
+      { name: "C", x: -3, y: 1 },
+      { name: "D", x: -3, y: 3 },
+    ],
+    box: { x: -60, y: -64, w: 96, h: 128 },
+    props: [],
   }),
 } satisfies Record<string, ComponentDef>;
 

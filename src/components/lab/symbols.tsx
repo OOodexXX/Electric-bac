@@ -420,6 +420,147 @@ export function ComponentSymbol({ kind, props = {} }: { kind: ComponentKind; pro
           <Line x1={3} y1={-28} x2={3} y2={28} />
         </>
       );
+    case "wattmeter":
+      return (
+        <>
+          <Leads inner={16} />
+          <circle r={16} fill="var(--lab-body)" />
+          <Line x1={-16} y1={0} x2={16} y2={0} w={1} />
+          <Label x={0} y={-7} size={11}>W</Label>
+          <polyline points="-20,40 -20,24 -9,13" />
+          <polyline points="20,40 20,24 9,13" />
+        </>
+      );
+    case "clock":
+      return (
+        <>
+          <rect x={-24} y={-12} width={32} height={24} rx={3} fill="var(--lab-body)" />
+          <polyline points="-19,5 -14,5 -14,-5 -8,-5 -8,5 -2,5 -2,-5 3,-5" strokeWidth={1.5} />
+          <Line x1={8} y1={0} x2={40} y2={0} />
+        </>
+      );
+    case "t_flipflop":
+      return <Box x={-40} y={-40} w={80} h={80} title="T" pins={flipFlopPins("T", "C", true)} />;
+    case "rsh_flipflop":
+      return (
+        <Box
+          x={-40}
+          y={-60}
+          w={80}
+          h={120}
+          title="RSH"
+          pins={[
+            { name: "S", x: -60, y: -40 },
+            { name: "H", x: -60, y: 0, clock: true },
+            { name: "R", x: -60, y: 40 },
+            { name: "Q", x: 60, y: -20 },
+            { name: "Q", x: 60, y: 20, inverted: true },
+          ]}
+        />
+      );
+    case "relay":
+      return (
+        <>
+          <polyline points="-60,-20 -26,-20 -26,-14" />
+          <polyline points="-60,20 -26,20 -26,14" />
+          <rect x={-36} y={-14} width={20} height={28} fill="var(--lab-body)" />
+          <polyline points="60,-20 30,-20 30,-12" />
+          <polyline points="60,20 30,20 30,12" />
+          <Line x1={30} y1={12} x2={20} y2={-8} w={2.5} />
+          <line x1={-16} y1={0} x2={24} y2={0} strokeWidth={1} strokeDasharray="3 3" />
+        </>
+      );
+    case "triac":
+      return (
+        <>
+          <Leads inner={10} />
+          <Line x1={-10} y1={-14} x2={-10} y2={14} />
+          <Line x1={10} y1={-14} x2={10} y2={14} />
+          <polygon points="-10,-12 -10,0 10,-6" fill="var(--lab-body)" />
+          <polygon points="10,0 10,12 -10,6" fill="var(--lab-body)" />
+          <polyline points="-10,10 -20,20 -20,40" />
+        </>
+      );
+    case "optotriac":
+      return (
+        <>
+          <Box
+            x={-40}
+            y={-36}
+            w={80}
+            h={72}
+            pins={[
+              { name: "A", x: -60, y: -20 },
+              { name: "K", x: -60, y: 20 },
+              { name: "A1", x: 60, y: -20 },
+              { name: "A2", x: 60, y: 20 },
+            ]}
+          />
+          <polygon points="-14,-6 -2,-6 -8,4" fill="var(--lab-body)" />
+          <Line x1={-14} y1={4} x2={-2} y2={4} />
+          <Arrow x1={0} y1={-2} x2={10} y2={-2} />
+          <Arrow x1={0} y1={4} x2={10} y2={4} />
+        </>
+      );
+    case "darlington":
+      return (
+        <>
+          <circle cx={4} cy={0} r={24} fill="var(--lab-body)" />
+          <Line x1={-40} y1={0} x2={-14} y2={0} />
+          <Line x1={-14} y1={-10} x2={-14} y2={10} w={3} />
+          <polyline points="-14,-5 -4,-14 20,-14" />
+          <Arrow x1={-14} y1={5} x2={-4} y2={11} />
+          <Line x1={-2} y1={6} x2={-2} y2={24} w={3} />
+          <Line x1={-2} y1={10} x2={20} y2={-2} />
+          <Arrow x1={-2} y1={20} x2={14} y2={30} />
+          <polyline points="14,30 20,34 20,40" />
+          <Line x1={20} y1={-40} x2={20} y2={-2} />
+        </>
+      );
+    case "inductive_sensor":
+    case "capacitive_sensor":
+      return (
+        <>
+          <Line x1={-40} y1={-20} x2={-24} y2={-20} />
+          <Line x1={-40} y1={20} x2={-24} y2={20} />
+          <Line x1={24} y1={0} x2={40} y2={0} />
+          <rect x={-24} y={-28} width={48} height={56} rx={3} fill="var(--lab-body)" />
+          <polygon points="0,-16 14,0 0,16 -14,0" />
+          {kind === "inductive_sensor" ? (
+            <path d="M -6 0 a 3 3 0 0 1 6 0 a 3 3 0 0 1 6 0" strokeWidth={1.5} />
+          ) : (
+            <>
+              <Line x1={-3} y1={-6} x2={-3} y2={6} w={1.5} />
+              <Line x1={3} y1={-6} x2={3} y2={6} w={1.5} />
+            </>
+          )}
+          <Label x={-19} y={-20} size={8} anchor="start">+</Label>
+          <Label x={-19} y={20} size={8} anchor="start">−</Label>
+        </>
+      );
+    case "async_motor":
+      return (
+        <>
+          <Line x1={-20} y1={-60} x2={-20} y2={-17} />
+          <Line x1={0} y1={-60} x2={0} y2={-26} />
+          <Line x1={20} y1={-60} x2={20} y2={-17} />
+          <circle r={26} fill="var(--lab-body)" />
+          <Label x={0} y={-6} size={14}>M</Label>
+          <Label x={0} y={10} size={11}>3~</Label>
+        </>
+      );
+    case "stepper_motor":
+      return (
+        <>
+          {[-60, -20, 20, 60].map((y) => (
+            <Line key={y} x1={-60} y1={y} x2={-40} y2={y} />
+          ))}
+          <rect x={-40} y={-64} width={72} height={128} rx={4} fill="var(--lab-body)" />
+          <circle cx={-4} cy={0} r={22} />
+          <Label x={-4} y={-6} size={13}>M</Label>
+          <polyline points="-14,10 -10,10 -10,4 -4,4 -4,10 2,10 2,4 6,4" strokeWidth={1.5} />
+        </>
+      );
     case "three_phase_source":
       return (
         <>
