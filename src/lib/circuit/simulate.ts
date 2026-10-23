@@ -27,7 +27,8 @@ export type IssueCode =
   | "mixed"
   | "logic-conflict"
   | "logic-unstable"
-  | "logic-floating";
+  | "logic-floating"
+  | "logic-forbidden";
 export type Issue = { code: IssueCode; message: string; componentIds: string[] };
 
 export type Reading = { value: number; unit: string; text: string };

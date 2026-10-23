@@ -12,12 +12,20 @@ import {
   type CircuitComponent,
   type Point,
 } from "@/lib/circuit/model";
-import type { LogicState, LogicValue } from "@/lib/circuit/logic";
+import {
+  clockFrequencies,
+  EMPTY_LOGIC_STATE,
+  nextClockEdge,
+  simulateLogic,
+  type LogicState,
+  type LogicValue,
+} from "@/lib/circuit/logic";
 import { runCircuit } from "@/lib/circuit/run";
 import type { ComponentResult, Issue } from "@/lib/circuit/simulate";
 import { parseCircuit, serializeCircuit, STORAGE_KEY } from "@/lib/circuit/storage";
 import { formatSI } from "@/lib/circuit/units";
 import { FlowControls, FlowLayer, maxCurrent, TARGET_SPEED, type FlowMode } from "./CurrentFlow";
+import { appendSample, LogicControls, TimingDiagram, timelineSignals, type Sample } from "./LogicTimeline";
 import { Palette } from "./Palette";
 import { PropertiesPanel, type Selection } from "./PropertiesPanel";
 import { ComponentSymbol } from "./symbols";
@@ -94,19 +102,67 @@ export function CircuitEditor() {
           },
     [circuit, held],
   );
-  // حالة الذاكرة في الدارات المنطقية (مخارج البوابات)، تُمرَّر من حساب إلى الذي يليه.
-  const [logicState, setLogicState] = useState<LogicState>({});
-  const run = useMemo(() => (running ? runCircuit(live, logicState) : null), [running, live, logicState]);
+  // محاكاة المنطق: الحالة (ذاكرة القلابات ومخارج البوابات) والزمن يُمرَّران من حساب إلى الذي يليه.
+  const [logicState, setLogicState] = useState<LogicState>(EMPTY_LOGIC_STATE);
+  const [simTime, setSimTime] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [timeScale, setTimeScale] = useState(1);
+  const [samples, setSamples] = useState<Sample[]>([]);
+  const run = useMemo(
+    () => (running ? runCircuit(live, logicState, simTime) : null),
+    [running, live, logicState, simTime],
+  );
   const result = run?.result ?? null;
   const dc = run?.engine === "dc" && run.result.ok ? run.result : null;
   const logic = run?.engine === "logic" && run.result.ok ? run.result : null;
+  const isLogic = run?.engine === "logic";
 
   useEffect(() => {
     if (!logic) return;
-    const changed = Object.keys(logic.state).some((k) => logic.state[k] !== logicState[k]);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- حفظ حالة الذاكرة بعد كل حساب منطقي
-    if (changed) setLogicState(logic.state);
+    if (JSON.stringify(logic.state) !== JSON.stringify(logicState)) setLogicState(logic.state);
   }, [logic, logicState]);
+
+  const signals = useMemo(() => timelineSignals(live), [live]);
+  const freqs = useMemo(() => clockFrequencies(live), [live]);
+  const timeWindow = freqs.length ? 8 / Math.min(...freqs) : 10;
+
+  // تسجيل الإشارات للمخطط الزمني.
+  useEffect(() => {
+    if (!logic) return;
+    const values = Object.fromEntries(signals.map((s) => [s.id, logic.components[s.id]?.logic ?? ("X" as LogicValue)]));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- عينة جديدة بعد كل حساب
+    setSamples((h) => appendSample(h, { t: simTime, values }, timeWindow));
+  }, [logic, signals, simTime, timeWindow]);
+
+  // مرور الزمن: نتقدم بخطوات صغيرة (ربع دورة لأسرع ساعة) حتى لا تفوتنا أي جبهة.
+  const latest = useRef({ live, logicState, simTime });
+  useEffect(() => {
+    latest.current = { live, logicState, simTime };
+  });
+  const advanceTo = useCallback((target: number) => {
+    const { live: c, logicState: start, simTime: from } = latest.current;
+    const f = clockFrequencies(c);
+    const step = f.length ? 1 / (4 * Math.max(...f)) : target - from;
+    let t = from;
+    let state = start;
+    for (let i = 0; i < 400 && t < target - 1e-12; i++) {
+      t = Math.min(target, t + step);
+      const r = simulateLogic(c, state, t);
+      if (!r.ok) break;
+      state = r.state;
+    }
+    latest.current = { ...latest.current, logicState: state, simTime: t };
+    setLogicState(state);
+    setSimTime(t);
+  }, []);
+
+  useEffect(() => {
+    if (!running || !isLogic || paused) return;
+    const TICK = 0.05;
+    const id = window.setInterval(() => advanceTo(latest.current.simTime + TICK * timeScale), TICK * 1000);
+    return () => window.clearInterval(id);
+  }, [running, isLogic, paused, timeScale, advanceTo]);
 
   const flagged = useMemo(() => {
     if (!result) return new Set<string>();
@@ -369,7 +425,10 @@ export function CircuitEditor() {
             setHeld(new Set());
             setScale(null);
             setBoost(1);
-            setLogicState({});
+            setLogicState(EMPTY_LOGIC_STATE);
+            setSimTime(0);
+            setSamples([]);
+            setPaused(false);
           }}
         />
 
@@ -488,6 +547,21 @@ export function CircuitEditor() {
               note={run.engine === "logic" ? LOGIC_NOTE : DC_NOTE}
             />
           )}
+          {isLogic && (
+            <LogicControls
+              time={simTime}
+              paused={paused}
+              setPaused={setPaused}
+              canStep={freqs.length > 0}
+              onStep={() => {
+                setPaused(true);
+                const edge = nextClockEdge(live, simTime);
+                if (edge !== null) advanceTo(edge + 1e-9);
+              }}
+              timeScale={timeScale}
+              setTimeScale={setTimeScale}
+            />
+          )}
           {dc && (
             <FlowControls
               mode={flowMode}
@@ -508,6 +582,7 @@ export function CircuitEditor() {
             </div>
           )}
         </div>
+        {isLogic && <TimingDiagram signals={signals} history={samples} now={simTime} window={timeWindow} />}
       </section>
 
       <aside className="order-2 border-line bg-white p-3 lg:order-none lg:border-s">
@@ -752,7 +827,7 @@ function Toolbar({
 const DC_NOTE =
   "نموذج مثالي: مولد بلا مقاومة داخلية، أسلاك بلا مقاومة، فولطمتر بمقاومة لانهائية، ومصباح بمقاومة ثابتة. انقر على عنصر لترى الشدة والتوتر فيه، وانقر على القاطعة لفتحها أو غلقها.";
 const LOGIC_NOTE =
-  "منطق مثالي: المستويان 0 و 1، و«؟» تعني قيمة غير محددة (مدخل غير موصول أو ذاكرة لم تُضبط بعد). البوابات بلا تأخير زمني. انقر على المدخل المنطقي لتغيير قيمته. السلك الأخضر = 1.";
+  "منطق مثالي: المستويان 0 و 1، و«؟» قيمة غير محددة (مدخل غير موصول أو ذاكرة بوابات لم تُضبط). البوابات بلا تأخير. القلابات D و T و JK و RSH والعداد والسجل تتغير عند الجبهة الصاعدة للساعة، وتبدأ بالحالة 0 عند التشغيل. انقر على المدخل المنطقي لتغيير قيمته.";
 
 // لون السلك: أثناء محاكاة المنطق يتلون حسب قيمته (1 أخضر، 0 رمادي، ؟ متقطع).
 function wireStyle(selected: boolean, value: LogicValue | undefined) {

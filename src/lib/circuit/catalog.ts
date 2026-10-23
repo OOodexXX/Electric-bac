@@ -229,6 +229,7 @@ export const CATALOG = {
   // الذاكرة والعد
   rs_latch: def({
     label: "قلاب RS",
+    simulation: "logic",
     french: "Bascule RS",
     category: "memory",
     prefix: "B",
@@ -243,6 +244,7 @@ export const CATALOG = {
   }),
   d_flipflop: def({
     label: "قلاب D",
+    simulation: "logic",
     french: "Bascule D",
     category: "memory",
     prefix: "B",
@@ -257,6 +259,7 @@ export const CATALOG = {
   }),
   jk_flipflop: def({
     label: "قلاب JK",
+    simulation: "logic",
     french: "Bascule JK",
     category: "memory",
     prefix: "B",
@@ -272,6 +275,7 @@ export const CATALOG = {
   }),
   counter4: def({
     label: "عداد 4 بت",
+    simulation: "logic",
     french: "Compteur 4 bits",
     category: "memory",
     prefix: "CT",
@@ -281,6 +285,7 @@ export const CATALOG = {
   }),
   shift_register4: def({
     label: "سجل إزاحة 4 بت",
+    simulation: "logic",
     french: "Registre à décalage 4 bits",
     category: "memory",
     prefix: "RG",
@@ -485,6 +490,7 @@ export const CATALOG = {
   }),
   clock: def({
     label: "مولد ساعة",
+    simulation: "logic",
     french: "Horloge",
     category: "logic",
     prefix: "CLK",
@@ -495,6 +501,7 @@ export const CATALOG = {
   }),
   t_flipflop: def({
     label: "قلاب T",
+    simulation: "logic",
     french: "Bascule T",
     category: "memory",
     prefix: "B",
@@ -509,6 +516,7 @@ export const CATALOG = {
   }),
   rsh_flipflop: def({
     label: "قلاب RSH",
+    simulation: "logic",
     french: "Bascule RSH",
     category: "memory",
     prefix: "B",

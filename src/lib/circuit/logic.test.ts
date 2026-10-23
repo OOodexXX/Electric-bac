@@ -143,7 +143,7 @@ describe("simulateLogic", () => {
     const t = build();
     t.add("not_gate", 10, 0); // A (7,0)، المخرج (13,0)
     t.wire({ x: 13, y: 0 }, { x: 13, y: 3 }, { x: 7, y: 3 }, { x: 7, y: 0 });
-    const res = ok(simulateLogic(t.circuit, { [pointKey({ x: 13, y: 0 })]: 0 }));
+    const res = ok(simulateLogic(t.circuit, { outputs: { [pointKey({ x: 13, y: 0 })]: 0 }, memory: {} }));
     expect(res.warnings.some((w) => w.code === "logic-unstable")).toBe(true);
   });
 });
@@ -169,7 +169,7 @@ describe("runCircuit", () => {
 
   it("refuses elements no engine computes yet", () => {
     const { t } = andCircuit(true, true);
-    t.add("d_flipflop", 20, 20);
+    t.add("timer555", 20, 20);
     const r = runCircuit(t.circuit);
     expect(!r.result.ok && r.result.errors[0].code).toBe("unsupported");
   });

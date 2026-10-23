@@ -54,9 +54,9 @@ describe("units", () => {
 });
 
 describe("catalog", () => {
-  it("marks the logic inputs, indicators and gates as logic", () => {
+  it("marks the logic elements (gates, flip-flops, counter, register, clock) as logic", () => {
     expect(COMPONENT_KINDS.filter((k) => CATALOG[k].simulation === "logic").sort()).toEqual(
-      ["and_gate", "logic_input", "logic_probe", "nand_gate", "nor_gate", "not_gate", "or_gate", "xor_gate"].sort(),
+      ["and_gate", "clock", "counter4", "d_flipflop", "jk_flipflop", "logic_input", "logic_probe", "nand_gate", "nor_gate", "not_gate", "or_gate", "rs_latch", "rsh_flipflop", "shift_register4", "t_flipflop", "xor_gate"].sort(),
     );
   });
 

@@ -1,5 +1,5 @@
 import { getDef } from "./catalog";
-import { simulateLogic, type LogicResult, type LogicState } from "./logic";
+import { EMPTY_LOGIC_STATE, simulateLogic, type LogicResult, type LogicState } from "./logic";
 import type { Circuit } from "./model";
 import { simulate, type Issue, type SimulationResult } from "./simulate";
 
@@ -10,7 +10,7 @@ export type RunResult =
   | { engine: "dc"; result: SimulationResult }
   | { engine: "logic"; result: LogicResult };
 
-export function runCircuit(circuit: Circuit, logicState: LogicState = {}): RunResult {
+export function runCircuit(circuit: Circuit, logicState: LogicState = EMPTY_LOGIC_STATE, time = 0): RunResult {
   const kinds = circuit.components.filter((c) => c.kind !== "ground");
   const planned = kinds.filter((c) => getDef(c.kind).simulation === "planned");
   const logic = kinds.filter((c) => getDef(c.kind).simulation === "logic");
@@ -36,6 +36,6 @@ export function runCircuit(circuit: Circuit, logicState: LogicState = {}): RunRe
       componentIds: dc.map((c) => c.id),
     });
   }
-  if (logic.length > 0) return { engine: "logic", result: simulateLogic(circuit, logicState) };
+  if (logic.length > 0) return { engine: "logic", result: simulateLogic(circuit, logicState, time) };
   return { engine: "dc", result: simulate(circuit) };
 }
