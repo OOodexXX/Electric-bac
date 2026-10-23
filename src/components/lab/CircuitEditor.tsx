@@ -15,6 +15,7 @@ import {
 import { simulate, type ComponentResult, type SimulationResult } from "@/lib/circuit/simulate";
 import { parseCircuit, serializeCircuit, STORAGE_KEY } from "@/lib/circuit/storage";
 import { formatSI } from "@/lib/circuit/units";
+import { FlowControls, FlowLayer, maxCurrent, TARGET_SPEED, type FlowMode } from "./CurrentFlow";
 import { Palette } from "./Palette";
 import { PropertiesPanel, type Selection } from "./PropertiesPanel";
 import { ComponentSymbol } from "./symbols";
@@ -49,6 +50,11 @@ export function CircuitEditor() {
   const [running, setRunning] = useState(false);
   // أزرار ضاغطة مضغوطة حاليًا (أثناء التشغيل). حالة مؤقتة لا تُحفظ في السجل.
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  const [flowMode, setFlowMode] = useState<FlowMode>("both");
+  // مقياس السرعة (px/s لكل أمبير). يُثبَّت عند أول تيار بعد «تشغيل»، ثم لا يتغير
+  // حتى تبقى السرعة متناسبة مع الشدة عندما يغيّر الطالب القيم.
+  const [scale, setScale] = useState<number | null>(null);
+  const [boost, setBoost] = useState(1);
   const svgRef = useRef<SVGSVGElement>(null);
 
   // تحميل الدارة المحفوظة في المتصفح، ثم الحفظ بعد كل تعديل.
@@ -93,6 +99,12 @@ export function CircuitEditor() {
     return new Set(issues.flatMap((i) => i.componentIds));
   }, [result]);
   const resultOf = (id: string): ComponentResult | undefined => (result?.ok ? result.components[id] : undefined);
+  const largest = result?.ok ? maxCurrent(live, result) : 0;
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- تثبيت المقياس مرة واحدة عند ظهور أول تيار
+    if (running && scale === null && largest > 0) setScale(TARGET_SPEED / largest);
+  }, [running, scale, largest]);
   const selectedComponent =
     selection?.type === "component" ? (circuit.components.find((c) => c.id === selection.id) ?? null) : null;
   const selectedWire = selection?.type === "wire" && circuit.wires.some((w) => w.id === selection.id);
@@ -336,6 +348,8 @@ export function CircuitEditor() {
           onToggleRun={() => {
             setRunning((r) => !r);
             setHeld(new Set());
+            setScale(null);
+            setBoost(1);
           }}
         />
 
@@ -417,6 +431,8 @@ export function CircuitEditor() {
                 );
               })}
 
+              {result?.ok && scale !== null && <FlowLayer circuit={live} result={result} mode={flowMode} scale={scale * boost} />}
+
               {/* معاينة السلك أثناء الرسم */}
               {wirePreview.map(([a, b], i) => (
                 <line
@@ -447,6 +463,19 @@ export function CircuitEditor() {
           </svg>
 
           {result && <StatusBar result={result} />}
+          {result?.ok && (
+            <FlowControls
+              mode={flowMode}
+              setMode={setFlowMode}
+              boost={boost}
+              setBoost={setBoost}
+              largest={largest}
+              onRecalibrate={() => {
+                setScale(largest > 0 ? TARGET_SPEED / largest : null);
+                setBoost(1);
+              }}
+            />
+          )}
 
           {circuit.components.length === 0 && circuit.wires.length === 0 && !placing && (
             <div dir="rtl" className="pointer-events-none absolute inset-x-0 top-6 mx-auto w-fit rounded-md bg-white/90 px-4 py-2 text-sm text-muted shadow-sm">

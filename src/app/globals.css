@@ -25,3 +25,21 @@ body {
   background: var(--color-surface);
   color: var(--color-ink);
 }
+
+/* حركة الإلكترونات في المختبر: نقاط (dasharray "0 16") تنزاح على طول الخط.
+   المدة والاتجاه يحددهما المكوّن حسب شدة التيار وإشارتها. */
+@keyframes lab-flow {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+.lab-flow {
+  animation: lab-flow 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-flow {
+    animation: none;
+  }
+}
