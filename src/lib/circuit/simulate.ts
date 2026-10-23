@@ -1,5 +1,6 @@
 import { getDef } from "./catalog";
 import { pointKey, terminalPoints, type Circuit, type CircuitComponent, type Point } from "./model";
+import type { LogicValue } from "./logic";
 import { formatSI } from "./units";
 
 // محرك التيار المستمر: التحليل العقدي المعدّل (MNA).
@@ -16,7 +17,17 @@ import { formatSI } from "./units";
 export const CONDUCTOR_RESISTANCE = 1e-4; // Ω
 const ZERO_CURRENT = 1e-9; // A: أقل من 1 nA يُعتبر صفرًا (بقايا التقريب الحسابي).
 
-export type IssueCode = "unsupported" | "short" | "no-source" | "shorted-component" | "lamp-overload" | "unsolvable";
+export type IssueCode =
+  | "unsupported"
+  | "short"
+  | "no-source"
+  | "shorted-component"
+  | "lamp-overload"
+  | "unsolvable"
+  | "mixed"
+  | "logic-conflict"
+  | "logic-unstable"
+  | "logic-floating";
 export type Issue = { code: IssueCode; message: string; componentIds: string[] };
 
 export type Reading = { value: number; unit: string; text: string };
@@ -32,6 +43,8 @@ export type ComponentResult = {
   brightness?: number;
   // لأجهزة القياس.
   reading?: Reading;
+  // لعناصر المنطق: القيمة المنطقية (مخرج البوابة، أو ما يراه المبيّن).
+  logic?: LogicValue;
 };
 
 export type SimulationOk = {
@@ -126,7 +139,7 @@ export function simulate(circuit: Circuit): SimulationResult {
   const errors: Issue[] = [];
   const warnings: Issue[] = [];
 
-  const unsupported = circuit.components.filter((c) => getDef(c.kind).simulation !== "supported");
+  const unsupported = circuit.components.filter((c) => getDef(c.kind).simulation !== "dc");
   if (unsupported.length > 0) {
     errors.push({
       code: "unsupported",

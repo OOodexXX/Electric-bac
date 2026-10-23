@@ -82,6 +82,15 @@ export function PropertiesPanel({
 }
 
 function Measurements({ kind, result }: { kind: CircuitComponent["kind"]; result: ComponentResult }) {
+  if (result.logic !== undefined) {
+    const label = kind === "logic_probe" ? "القيمة المستقبلة" : kind === "logic_input" ? "قيمة المدخل" : "قيمة المخرج";
+    return (
+      <p className="flex items-center justify-between rounded-md border border-ok/30 bg-ok-soft px-3 py-2 text-sm">
+        <span className="text-muted">{label}</span>
+        <span className="font-mono text-lg font-bold">{result.logic === "X" ? "؟" : result.logic}</span>
+      </p>
+    );
+  }
   // للمولد: نعرض الشدة التي يعطيها (الخارجة من القطب +) والاستطاعة التي يقدمها.
   const isSource = kind === "dc_source";
   const rows: [string, string][] = [

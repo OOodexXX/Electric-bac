@@ -30,8 +30,9 @@ export const CATEGORIES: { id: CategoryId; label: string }[] = [
   { id: "power", label: "الطاقة والتيار المتناوب" },
 ];
 
-// planned = يمكن رسمه، لكن محرك المحاكاة لا يدعمه بعد.
-export type SimulationSupport = "planned" | "supported";
+// planned = يمكن رسمه، لكن لا يحاكيه أي محرك بعد.
+// dc = يحاكيه محرك التيار المستمر (simulate.ts). logic = يحاكيه محرك المنطق (logic.ts).
+export type SimulationSupport = "planned" | "dc" | "logic";
 
 export type ComponentDef = {
   label: string;
@@ -72,7 +73,7 @@ export const CATALOG = {
   // أساسيات
   dc_source: def({
     label: "مولد جهد مستمر",
-    simulation: "supported",
+    simulation: "dc",
     french: "Générateur de tension continue",
     category: "basics",
     prefix: "G",
@@ -86,7 +87,7 @@ export const CATALOG = {
   }),
   resistor: def({
     label: "مقاومة",
-    simulation: "supported",
+    simulation: "dc",
     french: "Résistance",
     category: "basics",
     prefix: "R",
@@ -97,7 +98,7 @@ export const CATALOG = {
   }),
   rheostat: def({
     label: "مقاومة متغيرة",
-    simulation: "supported",
+    simulation: "dc",
     french: "Rhéostat",
     category: "basics",
     prefix: "Rh",
@@ -108,7 +109,7 @@ export const CATALOG = {
   }),
   switch: def({
     label: "قاطعة",
-    simulation: "supported",
+    simulation: "dc",
     french: "Interrupteur",
     category: "basics",
     prefix: "K",
@@ -118,7 +119,7 @@ export const CATALOG = {
   }),
   push_button: def({
     label: "زر ضاغط",
-    simulation: "supported",
+    simulation: "dc",
     french: "Bouton poussoir",
     category: "basics",
     prefix: "BP",
@@ -128,7 +129,7 @@ export const CATALOG = {
   }),
   lamp: def({
     label: "مصباح",
-    simulation: "supported",
+    simulation: "dc",
     french: "Lampe",
     category: "basics",
     prefix: "H",
@@ -141,7 +142,7 @@ export const CATALOG = {
   }),
   ground: def({
     label: "أرضي",
-    simulation: "supported",
+    simulation: "dc",
     french: "Masse",
     category: "basics",
     prefix: "M",
@@ -153,7 +154,7 @@ export const CATALOG = {
   // أجهزة القياس
   ammeter: def({
     label: "أمبيرمتر",
-    simulation: "supported",
+    simulation: "dc",
     french: "Ampèremètre",
     category: "measure",
     prefix: "A",
@@ -163,7 +164,7 @@ export const CATALOG = {
   }),
   voltmeter: def({
     label: "فولطمتر",
-    simulation: "supported",
+    simulation: "dc",
     french: "Voltmètre",
     category: "measure",
     prefix: "V",
@@ -188,6 +189,7 @@ export const CATALOG = {
   // المنطق
   logic_input: def({
     label: "مدخل منطقي",
+    simulation: "logic",
     french: "Entrée logique",
     category: "logic",
     prefix: "IN",
@@ -197,6 +199,7 @@ export const CATALOG = {
   }),
   logic_probe: def({
     label: "مبيّن منطقي",
+    simulation: "logic",
     french: "Indicateur logique",
     category: "logic",
     prefix: "OUT",
@@ -206,6 +209,7 @@ export const CATALOG = {
   }),
   not_gate: def({
     label: "بوابة NON",
+    simulation: "logic",
     french: "Porte NON",
     category: "logic",
     prefix: "U",
@@ -216,11 +220,11 @@ export const CATALOG = {
     box: { x: -60, y: -24, w: 120, h: 48 },
     props: [],
   }),
-  and_gate: def({ label: "بوابة ET", french: "Porte ET", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
-  or_gate: def({ label: "بوابة OU", french: "Porte OU", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
-  nand_gate: def({ label: "بوابة NON-ET", french: "Porte NON-ET", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
-  nor_gate: def({ label: "بوابة NON-OU", french: "Porte NON-OU", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
-  xor_gate: def({ label: "بوابة OU المقصية", french: "Porte OU exclusif", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
+  and_gate: def({ simulation: "logic", label: "بوابة ET", french: "Porte ET", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
+  or_gate: def({ simulation: "logic", label: "بوابة OU", french: "Porte OU", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
+  nand_gate: def({ simulation: "logic", label: "بوابة NON-ET", french: "Porte NON-ET", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
+  nor_gate: def({ simulation: "logic", label: "بوابة NON-OU", french: "Porte NON-OU", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
+  xor_gate: def({ simulation: "logic", label: "بوابة OU المقصية", french: "Porte OU exclusif", category: "logic", prefix: "U", terminals: gate2, box: gateBox, props: [] }),
 
   // الذاكرة والعد
   rs_latch: def({
@@ -466,7 +470,7 @@ export const CATALOG = {
   // عناصر أضيفت حسب التوزيع السنوي الرسمي (docs/document.pdf)
   wattmeter: def({
     label: "واطمتر",
-    simulation: "supported",
+    simulation: "dc",
     french: "Wattmètre",
     category: "measure",
     prefix: "W",

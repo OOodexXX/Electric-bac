@@ -54,6 +54,12 @@ describe("units", () => {
 });
 
 describe("catalog", () => {
+  it("marks the logic inputs, indicators and gates as logic", () => {
+    expect(COMPONENT_KINDS.filter((k) => CATALOG[k].simulation === "logic").sort()).toEqual(
+      ["and_gate", "logic_input", "logic_probe", "nand_gate", "nor_gate", "not_gate", "or_gate", "xor_gate"].sort(),
+    );
+  });
+
   it("gives every element at least one terminal with unique names", () => {
     for (const kind of COMPONENT_KINDS) {
       const names = getDef(kind).terminals.map((t) => t.name);
@@ -73,8 +79,8 @@ describe("catalog", () => {
     }
   });
 
-  it("marks exactly the elements the DC engine computes as supported", () => {
-    const supported = COMPONENT_KINDS.filter((k) => CATALOG[k].simulation === "supported").sort();
+  it("marks exactly the elements the DC engine computes as dc", () => {
+    const supported = COMPONENT_KINDS.filter((k) => CATALOG[k].simulation === "dc").sort();
     expect(supported).toEqual(
       ["ammeter", "dc_source", "ground", "lamp", "push_button", "resistor", "rheostat", "switch", "voltmeter", "wattmeter"].sort(),
     );

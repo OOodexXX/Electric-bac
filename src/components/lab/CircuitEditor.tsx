@@ -12,7 +12,9 @@ import {
   type CircuitComponent,
   type Point,
 } from "@/lib/circuit/model";
-import { simulate, type ComponentResult, type SimulationResult } from "@/lib/circuit/simulate";
+import type { LogicState, LogicValue } from "@/lib/circuit/logic";
+import { runCircuit } from "@/lib/circuit/run";
+import type { ComponentResult, Issue } from "@/lib/circuit/simulate";
 import { parseCircuit, serializeCircuit, STORAGE_KEY } from "@/lib/circuit/storage";
 import { formatSI } from "@/lib/circuit/units";
 import { FlowControls, FlowLayer, maxCurrent, TARGET_SPEED, type FlowMode } from "./CurrentFlow";
@@ -92,14 +94,27 @@ export function CircuitEditor() {
           },
     [circuit, held],
   );
-  const result = useMemo(() => (running ? simulate(live) : null), [running, live]);
+  // حالة الذاكرة في الدارات المنطقية (مخارج البوابات)، تُمرَّر من حساب إلى الذي يليه.
+  const [logicState, setLogicState] = useState<LogicState>({});
+  const run = useMemo(() => (running ? runCircuit(live, logicState) : null), [running, live, logicState]);
+  const result = run?.result ?? null;
+  const dc = run?.engine === "dc" && run.result.ok ? run.result : null;
+  const logic = run?.engine === "logic" && run.result.ok ? run.result : null;
+
+  useEffect(() => {
+    if (!logic) return;
+    const changed = Object.keys(logic.state).some((k) => logic.state[k] !== logicState[k]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- حفظ حالة الذاكرة بعد كل حساب منطقي
+    if (changed) setLogicState(logic.state);
+  }, [logic, logicState]);
+
   const flagged = useMemo(() => {
     if (!result) return new Set<string>();
     const issues = result.ok ? result.warnings : [...result.errors, ...result.warnings];
     return new Set(issues.flatMap((i) => i.componentIds));
   }, [result]);
   const resultOf = (id: string): ComponentResult | undefined => (result?.ok ? result.components[id] : undefined);
-  const largest = result?.ok ? maxCurrent(live, result) : 0;
+  const largest = dc ? maxCurrent(live, dc) : 0;
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- تثبيت المقياس مرة واحدة عند ظهور أول تيار
@@ -225,6 +240,10 @@ export function CircuitEditor() {
     capture(e);
     setSelection({ type: "component", id: comp.id });
     // أثناء التشغيل: النقر على القاطعة يغير حالتها، والضغط المستمر على الزر الضاغط يغلقه.
+    if (running && comp.kind === "logic_input") {
+      dispatch({ type: "setProp", id: comp.id, key: "high", value: comp.props.high !== true });
+      return;
+    }
     if (running && comp.kind === "switch") {
       dispatch({ type: "setProp", id: comp.id, key: "closed", value: comp.props.closed !== true });
       return;
@@ -350,6 +369,7 @@ export function CircuitEditor() {
             setHeld(new Set());
             setScale(null);
             setBoost(1);
+            setLogicState({});
           }}
         />
 
@@ -401,8 +421,7 @@ export function CircuitEditor() {
                       y1={w.a.y * GRID}
                       x2={w.b.x * GRID}
                       y2={w.b.y * GRID}
-                      stroke={selected ? "#0891b2" : "#3b4a5f"}
-                      strokeWidth={selected ? 3 : 2}
+                      {...wireStyle(selected, logic?.valueAt(w.a))}
                       strokeLinecap="round"
                     />
                   </g>
@@ -431,7 +450,7 @@ export function CircuitEditor() {
                 );
               })}
 
-              {result?.ok && scale !== null && <FlowLayer circuit={live} result={result} mode={flowMode} scale={scale * boost} />}
+              {dc && scale !== null && <FlowLayer circuit={live} result={dc} mode={flowMode} scale={scale * boost} />}
 
               {/* معاينة السلك أثناء الرسم */}
               {wirePreview.map(([a, b], i) => (
@@ -462,8 +481,14 @@ export function CircuitEditor() {
             </g>
           </svg>
 
-          {result && <StatusBar result={result} />}
-          {result?.ok && (
+          {run && (
+            <StatusBar
+              ok={run.result.ok}
+              issues={run.result.ok ? run.result.warnings : [...run.result.errors, ...run.result.warnings]}
+              note={run.engine === "logic" ? LOGIC_NOTE : DC_NOTE}
+            />
+          )}
+          {dc && (
             <FlowControls
               mode={flowMode}
               setMode={setFlowMode}
@@ -566,6 +591,9 @@ function PlacedComponent({
           <circle r={22} fill="#facc15" stroke="none" opacity={Math.min(1, 0.15 + 0.75 * Math.sqrt(result.brightness))} />
         )}
         <ComponentSymbol kind={comp.kind} props={comp.props} />
+        {comp.kind === "logic_probe" && result?.logic === 1 && (
+          <circle r={11} fill="#22c55e" stroke="none" opacity={0.75} pointerEvents="none" />
+        )}
       </g>
 
       {result?.reading && (
@@ -721,11 +749,24 @@ function Toolbar({
   );
 }
 
-function StatusBar({ result }: { result: SimulationResult }) {
-  const issues = result.ok ? result.warnings : [...result.errors, ...result.warnings];
-  const tone = !result.ok
+const DC_NOTE =
+  "نموذج مثالي: مولد بلا مقاومة داخلية، أسلاك بلا مقاومة، فولطمتر بمقاومة لانهائية، ومصباح بمقاومة ثابتة. انقر على عنصر لترى الشدة والتوتر فيه، وانقر على القاطعة لفتحها أو غلقها.";
+const LOGIC_NOTE =
+  "منطق مثالي: المستويان 0 و 1، و«؟» تعني قيمة غير محددة (مدخل غير موصول أو ذاكرة لم تُضبط بعد). البوابات بلا تأخير زمني. انقر على المدخل المنطقي لتغيير قيمته. السلك الأخضر = 1.";
+
+// لون السلك: أثناء محاكاة المنطق يتلون حسب قيمته (1 أخضر، 0 رمادي، ؟ متقطع).
+function wireStyle(selected: boolean, value: LogicValue | undefined) {
+  if (selected) return { stroke: "#0891b2", strokeWidth: 3 };
+  if (value === 1) return { stroke: "#16a34a", strokeWidth: 3 };
+  if (value === 0) return { stroke: "#64748b", strokeWidth: 2 };
+  if (value === "X") return { stroke: "#94a3b8", strokeWidth: 2, strokeDasharray: "5 4" };
+  return { stroke: "#3b4a5f", strokeWidth: 2 };
+}
+
+function StatusBar({ ok, issues, note }: { ok: boolean; issues: Issue[]; note: string }) {
+  const tone = !ok
     ? "border-red-300 bg-red-50 text-red-900"
-    : result.warnings.length > 0
+    : issues.length > 0
       ? "border-warn/40 bg-warn-soft text-ink"
       : "border-ok/30 bg-ok-soft text-ink";
   return (
@@ -735,11 +776,7 @@ function StatusBar({ result }: { result: SimulationResult }) {
       aria-live="polite"
       className={`absolute inset-x-3 bottom-3 z-10 max-h-40 overflow-y-auto rounded-md border px-3 py-2 text-sm shadow-sm ${tone}`}
     >
-      {result.ok ? (
-        <p className="font-semibold">الدارة تعمل.</p>
-      ) : (
-        <p className="font-semibold">لا يمكن تشغيل الدارة:</p>
-      )}
+      <p className="font-semibold">{ok ? "الدارة تعمل." : "لا يمكن تشغيل الدارة:"}</p>
       {issues.length > 0 && (
         <ul className="mt-1 list-disc space-y-0.5 ps-5">
           {issues.map((issue, i) => (
@@ -747,11 +784,7 @@ function StatusBar({ result }: { result: SimulationResult }) {
           ))}
         </ul>
       )}
-      {result.ok && (
-        <p className="mt-1 text-xs text-muted">
-          نموذج مثالي: مولد بلا مقاومة داخلية، أسلاك بلا مقاومة، فولطمتر بمقاومة لانهائية، ومصباح بمقاومة ثابتة. انقر على عنصر لترى الشدة والتوتر فيه، وانقر على القاطعة لفتحها أو غلقها.
-        </p>
-      )}
+      {ok && <p className="mt-1 text-xs text-muted">{note}</p>}
     </div>
   );
 }
