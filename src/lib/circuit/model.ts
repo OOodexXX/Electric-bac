@@ -131,7 +131,22 @@ export function addComponent(c: Circuit, kind: ComponentKind, at: Point): Circui
     rotation: 0,
     props: defaultProps(kind),
   };
-  return normalizeWires({ ...next, components: [...next.components, component] });
+  return absorbWiresUnder(normalizeWires({ ...next, components: [...next.components, component] }), id);
+}
+
+// عند وضع عنصر فوق سلك: جزء السلك الواقع بين طرفي العنصر وتحت جسمه يُحذف،
+// فيصبح العنصر مُدخلًا في السلك بدل أن يكون مقصورًا به.
+// لا تُطبق على الأسلاك التي يرسمها الطالب بنفسه (addWire)، حتى يبقى رسم دارة قصيرة ممكنًا عمدًا.
+function absorbWiresUnder(c: Circuit, id: string): Circuit {
+  const comp = c.components.find((x) => x.id === id);
+  if (!comp) return c;
+  const terminals = terminalPoints(comp);
+  const isTerminal = (p: Point) => terminals.some((t) => samePoint(t, p));
+  const body = bodyRect(comp);
+  const wires = c.wires.filter(
+    (w) => !(isTerminal(w.a) && isTerminal(w.b) && overlapLength([w.a, w.b], body) > 0),
+  );
+  return wires.length === c.wires.length ? c : { ...c, wires };
 }
 
 // تغيير موضع أو دوران عنصر. أطراف الأسلاك المتصلة به تتبعه، ويُعاد توجيهها على شكل L إن لزم.
@@ -161,7 +176,7 @@ function relocate(c: Circuit, id: string, update: Partial<Pick<CircuitComponent,
       }
     });
   }
-  return normalizeWires(next);
+  return absorbWiresUnder(normalizeWires(next), id);
 }
 
 export function moveComponent(c: Circuit, id: string, to: Point): Circuit {

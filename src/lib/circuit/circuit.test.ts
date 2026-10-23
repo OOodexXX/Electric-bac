@@ -143,6 +143,28 @@ describe("editing", () => {
     expect(nets.netOf({ x: 18, y: 8 })).not.toBe(nets.netOf({ x: 22, y: 8 }));
   });
 
+  it("inserts a component dropped onto a wire instead of leaving the wire under it", () => {
+    let c = addWire(emptyCircuit(), { x: 0, y: 0 }, { x: 20, y: 0 });
+    c = addComponent(c, "dc_source", { x: 10, y: 0 }); // terminals (8,0) and (12,0)
+    expect(sortWires(c)).toEqual(["0,0-8,0", "12,0-20,0"].sort());
+    const nets = computeNets(c);
+    expect(nets.netOf({ x: 0, y: 0 })).toBe(nets.netOf({ x: 8, y: 0 }));
+    expect(nets.netOf({ x: 8, y: 0 })).not.toBe(nets.netOf({ x: 12, y: 0 }));
+  });
+
+  it("inserts a component moved onto a wire", () => {
+    let c = addComponent(emptyCircuit(), "resistor", { x: 10, y: 10 });
+    c = addWire(c, { x: 0, y: 0 }, { x: 20, y: 0 });
+    c = moveComponent(c, c.components[0].id, { x: 10, y: 0 });
+    expect(sortWires(c)).toEqual(["0,0-8,0", "12,0-20,0"].sort());
+  });
+
+  it("still lets the student draw a deliberate short across a component", () => {
+    let c = addComponent(emptyCircuit(), "resistor", { x: 10, y: 0 });
+    c = addWire(c, { x: 8, y: 0 }, { x: 12, y: 0 });
+    expect(c.wires).toHaveLength(1);
+  });
+
   it("keeps the horizontal-first route when nothing is in the way", () => {
     const c = addWire(emptyCircuit(), { x: 0, y: 0 }, { x: 3, y: 4 });
     expect(sortWires(c)).toEqual(["0,0-3,0", "3,0-3,4"].sort());
