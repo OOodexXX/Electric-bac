@@ -42,3 +42,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# third-party reference documents (internal use only, not redistributed)
+docs/document.pdf

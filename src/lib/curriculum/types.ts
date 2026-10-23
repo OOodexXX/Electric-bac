@@ -21,6 +21,8 @@ export type Axis = {
   slug: string;
   order: number;
   title: string;
+  // فترة الدراسة حسب التوزيع السنوي، مثل «سبتمبر – أكتوبر».
+  period?: string;
   // اختياري: لا نكتب ملخصًا أو متطلبات أو صعوبة قبل مراجعتها.
   summary?: string;
   prerequisites?: string[];
@@ -34,6 +36,8 @@ export type Lesson = {
   slug: string;
   order: number;
   title: string;
+  // القسم داخل المحور (مثل «القلابات» أو «السجلات»). الدروس تُعرض مجمعة حسبه.
+  section?: string;
   frenchTerm?: string;
   status: ContentStatus;
 };

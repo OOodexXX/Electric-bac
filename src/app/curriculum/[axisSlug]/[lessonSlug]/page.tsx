@@ -57,7 +57,10 @@ export default async function LessonPage(
       </nav>
 
       <header className="mt-4">
-        <p className="text-sm font-semibold text-electric">الدرس {lesson.order}</p>
+        <p className="text-sm font-semibold text-electric">
+          الدرس {lesson.order}
+          {lesson.section && <span className="font-normal text-muted"> · {lesson.section}</span>}
+        </p>
         <h1 className="mt-1 text-3xl font-bold text-navy">{lesson.title}</h1>
         {lesson.frenchTerm && (
           <p className="mt-1 text-muted">

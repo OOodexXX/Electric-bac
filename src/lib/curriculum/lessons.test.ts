@@ -18,25 +18,25 @@ describe("LESSON_TABS", () => {
 
 describe("findLessonContext", () => {
   it("returns the lesson with its previous and next lessons", () => {
-    const ctx = findLessonContext(curriculum, "sequential-logic", "registers");
-    expect(ctx?.lesson.slug).toBe("registers");
-    expect(ctx?.previous?.slug).toBe("synchronous-flip-flops");
-    expect(ctx?.next?.slug).toBe("asynchronous-counters");
+    const ctx = findLessonContext(curriculum, "sequential-logic", "registers-d");
+    expect(ctx?.lesson.slug).toBe("registers-d");
+    expect(ctx?.previous?.slug).toBe("logic-gate-clock");
+    expect(ctx?.next?.slug).toBe("registers-ic");
   });
 
   it("has no previous lesson for the first and no next for the last", () => {
-    const first = findLessonContext(curriculum, "sequential-logic", "memory-function");
-    const last = findLessonContext(curriculum, "sequential-logic", "timers");
+    const first = findLessonContext(curriculum, "sequential-logic", "memory-electrical");
+    const last = findLessonContext(curriculum, "sequential-logic", "timer-ne555");
     expect(first?.previous).toBeUndefined();
     expect(last?.next).toBeUndefined();
   });
 
   it("rejects a lesson requested under the wrong axis", () => {
-    expect(findLessonContext(curriculum, "power-motors", "registers")).toBeUndefined();
+    expect(findLessonContext(curriculum, "power-motors", "registers-d")).toBeUndefined();
   });
 
   it("rejects unknown axes and lessons", () => {
-    expect(findLessonContext(curriculum, "nope", "registers")).toBeUndefined();
+    expect(findLessonContext(curriculum, "nope", "registers-d")).toBeUndefined();
     expect(findLessonContext(curriculum, "sequential-logic", "nope")).toBeUndefined();
   });
 });

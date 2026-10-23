@@ -42,6 +42,15 @@ describe("draft curriculum data", () => {
     }
   });
 
+  it("follows the official distribution: 10 axes, every axis has lessons, every lesson has a section", () => {
+    expect(DRAFT_AXES).toHaveLength(10);
+    for (const axis of DRAFT_AXES) {
+      expect(DRAFT_LESSONS.some((l) => l.axisId === axis.id), axis.slug).toBe(true);
+      expect(axis.period, axis.slug).toBeTruthy();
+    }
+    expect(DRAFT_LESSONS.every((l) => l.section)).toBe(true);
+  });
+
   it("stays marked as provisional until reviewed", () => {
     expect(DRAFT_VERSION.provisional).toBe(true);
     expect(DRAFT_LESSONS.every((l) => l.status === "draft")).toBe(true);

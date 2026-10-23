@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProvisionalNotice } from "@/components/ProvisionalNotice";
-import { getAxisBySlug, getCurriculum, lessonHref } from "@/lib/curriculum";
+import { lessonCountLabel } from "@/lib/arabic";
+import { getAxisBySlug, getCurriculum, lessonHref, type Lesson } from "@/lib/curriculum";
 
 export async function generateStaticParams() {
   const { axes } = await getCurriculum();
@@ -35,6 +36,7 @@ export default async function AxisPage(props: PageProps<"/curriculum/[axisSlug]"
       </nav>
 
       <h1 className="mt-3 text-3xl font-bold text-navy">{axis.title}</h1>
+      {axis.period && <p className="mt-1 text-muted">فترة الدراسة: {axis.period}</p>}
 
       <div className="mt-6">
         <ProvisionalNotice version={version} />
@@ -47,32 +49,54 @@ export default async function AxisPage(props: PageProps<"/curriculum/[axisSlug]"
           لا توجد دروس في هذا المحور بعد. ستُضاف بعد مراجعة التوزيع السنوي الرسمي.
         </p>
       ) : (
-        <ol className="mt-4 grid gap-3">
-          {axis.lessons.map((lesson) => (
-            <li key={lesson.id}>
-              <Link
-                href={lessonHref(axis, lesson)}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white p-4 transition-colors hover:border-electric"
-              >
-                <div>
-                  <span className="text-sm text-muted">الدرس {lesson.order}</span>
-                  <h3 className="font-semibold">{lesson.title}</h3>
-                  {lesson.frenchTerm && (
-                    <p className="text-sm text-muted">
-                      <span lang="fr" dir="ltr">
-                        {lesson.frenchTerm}
-                      </span>
-                    </p>
-                  )}
-                </div>
-                <span className="rounded-full bg-surface px-3 py-1 text-xs text-muted">
-                  محتوى الدرس لم يُكتب بعد
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ol>
+        groupBySection(axis.lessons).map(({ section, lessons }) => (
+          <section key={section ?? "_"} className="mt-6">
+            {section && (
+              <h3 className="mb-3 flex items-center gap-2 text-lg font-bold text-navy">
+                <span aria-hidden className="h-5 w-1 rounded bg-electric" />
+                {section}
+                <span className="text-sm font-normal text-muted">({lessonCountLabel(lessons.length)})</span>
+              </h3>
+            )}
+            <ol className="grid gap-3">
+              {lessons.map((lesson) => (
+                <li key={lesson.id}>
+                  <Link
+                    href={lessonHref(axis, lesson)}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white p-4 transition-colors hover:border-electric"
+                  >
+                    <div>
+                      <span className="text-sm text-muted">الدرس {lesson.order}</span>
+                      <h4 className="font-semibold">{lesson.title}</h4>
+                      {lesson.frenchTerm && (
+                        <p className="text-sm text-muted">
+                          <span lang="fr" dir="ltr">
+                            {lesson.frenchTerm}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                    <span className="rounded-full bg-surface px-3 py-1 text-xs text-muted">
+                      محتوى الدرس لم يُكتب بعد
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))
       )}
     </section>
   );
+}
+
+// يحافظ على ترتيب الأقسام كما تظهر في الدروس المرتبة.
+function groupBySection(lessons: Lesson[]): { section?: string; lessons: Lesson[] }[] {
+  const groups: { section?: string; lessons: Lesson[] }[] = [];
+  for (const lesson of lessons) {
+    const last = groups[groups.length - 1];
+    if (last && last.section === lesson.section) last.lessons.push(lesson);
+    else groups.push({ section: lesson.section, lessons: [lesson] });
+  }
+  return groups;
 }

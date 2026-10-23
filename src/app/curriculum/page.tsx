@@ -29,6 +29,7 @@ export default async function CurriculumPage() {
             >
               <span className="text-sm font-semibold text-electric">المحور {axis.order}</span>
               <h2 className="mt-1 text-lg font-bold leading-snug">{axis.title}</h2>
+              {axis.period && <p className="mt-1 text-sm text-muted">{axis.period}</p>}
               <p className="mt-auto pt-4 text-sm text-muted">
                 {lessonCountLabel(axis.lessons.length)}
               </p>
