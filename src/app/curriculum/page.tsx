@@ -18,6 +18,7 @@ export default async function CurriculumPage() {
 
       <div className="mt-6">
         <ProvisionalNotice version={version} />
+        {!version.provisional && <p className="text-sm text-muted">المرجع: {version.sourceNote}</p>}
       </div>
 
       <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -29,7 +30,12 @@ export default async function CurriculumPage() {
             >
               <span className="text-sm font-semibold text-electric">المحور {axis.order}</span>
               <h2 className="mt-1 text-lg font-bold leading-snug">{axis.title}</h2>
-              {axis.period && <p className="mt-1 text-sm text-muted">{axis.period}</p>}
+              {axis.period && (
+                <p className="mt-1 text-sm text-muted">
+                  {axis.period}
+                  {axis.hours && ` · ${axis.hours} ساعة`}
+                </p>
+              )}
               <p className="mt-auto pt-4 text-sm text-muted">
                 {lessonCountLabel(axis.lessons.length)}
               </p>

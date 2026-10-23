@@ -21,7 +21,7 @@ describe("findLessonContext", () => {
     const ctx = findLessonContext(curriculum, "sequential-logic", "registers-d");
     expect(ctx?.lesson.slug).toBe("registers-d");
     expect(ctx?.previous?.slug).toBe("logic-gate-clock");
-    expect(ctx?.next?.slug).toBe("registers-ic");
+    expect(ctx?.next?.slug).toBe("register-74198");
   });
 
   it("has no previous lesson for the first and no next for the last", () => {

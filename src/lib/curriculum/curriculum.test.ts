@@ -42,17 +42,21 @@ describe("draft curriculum data", () => {
     }
   });
 
-  it("follows the official distribution: 10 axes, every axis has lessons, every lesson has a section", () => {
-    expect(DRAFT_AXES).toHaveLength(10);
-    for (const axis of DRAFT_AXES) {
-      expect(DRAFT_LESSONS.some((l) => l.axisId === axis.id), axis.slug).toBe(true);
-      expect(axis.period, axis.slug).toBeTruthy();
-    }
+  it("follows the official 2026/2027 plan: 9 units, sessions 1 to 77 in order", () => {
+    expect(DRAFT_AXES).toHaveLength(9);
+    expect(DRAFT_LESSONS.map((l) => l.session)).toEqual(Array.from({ length: 77 }, (_, i) => i + 1));
     expect(DRAFT_LESSONS.every((l) => l.section)).toBe(true);
   });
 
-  it("stays marked as provisional until reviewed", () => {
-    expect(DRAFT_VERSION.provisional).toBe(true);
+  it("matches each unit's official hours with the sum of its sessions", () => {
+    for (const axis of DRAFT_AXES) {
+      const total = DRAFT_LESSONS.filter((l) => l.axisId === axis.id).reduce((sum, l) => sum + (l.hours ?? 0), 0);
+      expect(total, axis.slug).toBe(axis.hours);
+    }
+  });
+
+  it("treats the owner-provided plan as official, while lesson content stays draft", () => {
+    expect(DRAFT_VERSION.provisional).toBe(false);
     expect(DRAFT_LESSONS.every((l) => l.status === "draft")).toBe(true);
   });
 });

@@ -36,7 +36,12 @@ export default async function AxisPage(props: PageProps<"/curriculum/[axisSlug]"
       </nav>
 
       <h1 className="mt-3 text-3xl font-bold text-navy">{axis.title}</h1>
-      {axis.period && <p className="mt-1 text-muted">فترة الدراسة: {axis.period}</p>}
+      {axis.period && (
+        <p className="mt-1 text-muted">
+          فترة الدراسة: {axis.period}
+          {axis.hours && ` · الحجم الساعي: ${axis.hours} ساعة`}
+        </p>
+      )}
 
       <div className="mt-6">
         <ProvisionalNotice version={version} />
@@ -66,7 +71,10 @@ export default async function AxisPage(props: PageProps<"/curriculum/[axisSlug]"
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white p-4 transition-colors hover:border-electric"
                   >
                     <div>
-                      <span className="text-sm text-muted">الدرس {lesson.order}</span>
+                      <span className="text-sm text-muted">
+                        {lesson.session ? `الحصة ${lesson.session}` : `الدرس ${lesson.order}`}
+                        {lesson.hours && ` · ${lesson.hours} سا`}
+                      </span>
                       <h4 className="font-semibold">{lesson.title}</h4>
                       {lesson.frenchTerm && (
                         <p className="text-sm text-muted">

@@ -23,6 +23,8 @@ export type Axis = {
   title: string;
   // فترة الدراسة حسب التوزيع السنوي، مثل «سبتمبر – أكتوبر».
   period?: string;
+  // الحجم الساعي للوحدة التعلمية.
+  hours?: number;
   // اختياري: لا نكتب ملخصًا أو متطلبات أو صعوبة قبل مراجعتها.
   summary?: string;
   prerequisites?: string[];
@@ -38,6 +40,9 @@ export type Lesson = {
   title: string;
   // القسم داخل المحور (مثل «القلابات» أو «السجلات»). الدروس تُعرض مجمعة حسبه.
   section?: string;
+  // رقم الحصة في المخطط الزمني الرسمي، وحجمها الساعي.
+  session?: number;
+  hours?: number;
   frenchTerm?: string;
   status: ContentStatus;
 };
