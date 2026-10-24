@@ -58,6 +58,7 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
 
 - Next.js here is 16.x with Cache Components and Partial Prefetching on. APIs may differ from older versions: see `AGENTS.md` and check `node_modules/next/dist/docs/` before using an unfamiliar API.
 - Next 16 instant-navigation validation flags any `await params` outside `<Suspense>` (the warning shows in the dev server log and the browser console). Dynamic pages therefore stay synchronous and pass `props.params` to an async child wrapped in `<Suspense>` with a small Arabic fallback, as the curriculum axis and lesson pages do. `generateStaticParams` and `generateMetadata` may still await params directly. See `node_modules/next/dist/docs/01-app/02-guides/instant-navigation.md`.
+- `notFound()` inside `<Suspense>` runs after streaming starts, so the status stays 200 (soft 404). `src/proxy.ts` therefore rejects unknown `/curriculum/<axis>[/<lesson>]` URLs with a real 404 before rendering, via `isUnknownCurriculumPath`. When curriculum data moves to Firestore, keep that check fast (no full content fetch in Proxy). `dynamicParams = false` is not available with Cache Components.
 - The dev server can keep serving a stale CSS chunk after edits to `globals.css`, even across restarts, because of its persistent cache. Stop it, delete `.next/`, and restart.
 - Windows PowerShell 5.1 `Set-Content -Encoding utf8` writes a BOM. A BOM in `package.json` breaks the Turbopack/Tailwind build, and the error persists until `.next/` is deleted.
 

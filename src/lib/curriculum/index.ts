@@ -68,6 +68,23 @@ export async function getLessonContext(
   return findLessonContext(await getCurriculum(), axisSlug, lessonSlug);
 }
 
+// هل يطابق المسار محورًا أو درسًا موجودًا؟ يستعمله proxy.ts ليرجع 404 حقيقيًا
+// قبل بدء البث، لأن notFound() داخل <Suspense> يبقي الحالة 200.
+// المسارات الأعمق أو الأقصر يتركها لتوجيه Next.js.
+export function isUnknownCurriculumPath(curriculum: Curriculum, pathname: string): boolean {
+  const parts = pathname.split("/").filter(Boolean);
+  if (parts[0] !== "curriculum" || parts.length < 2 || parts.length > 3) return false;
+  const [, axisSlug, lessonSlug] = parts.map((p) => {
+    try {
+      return decodeURIComponent(p);
+    } catch {
+      return p;
+    }
+  });
+  if (lessonSlug === undefined) return !curriculum.axes.some((a) => a.slug === axisSlug);
+  return !findLessonContext(curriculum, axisSlug, lessonSlug);
+}
+
 export function lessonHref(axis: Pick<Axis, "slug">, lesson: Pick<Lesson, "slug">): string {
   return `/curriculum/${axis.slug}/${lesson.slug}`;
 }
