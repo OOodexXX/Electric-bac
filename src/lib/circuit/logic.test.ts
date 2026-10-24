@@ -169,7 +169,7 @@ describe("runCircuit", () => {
 
   it("refuses elements no engine computes yet", () => {
     const { t } = andCircuit(true, true);
-    t.add("timer555", 20, 20);
+    t.add("oscilloscope", 20, 20);
     const r = runCircuit(t.circuit);
     expect(!r.result.ok && r.result.errors[0].code).toBe("unsupported");
   });

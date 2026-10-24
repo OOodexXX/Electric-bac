@@ -319,6 +319,7 @@ export const CATALOG = {
   }),
   timer555: def({
     label: "مؤجل NE555",
+    simulation: "dc",
     french: "Temporisateur NE555",
     category: "timing",
     prefix: "U",
