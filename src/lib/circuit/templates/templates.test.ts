@@ -520,6 +520,20 @@ describe("three-phase templates (230 V / 400 V, 50 Hz)", () => {
     expect(read(r, c, "U12")).toBeCloseTo(230 * Math.sqrt(3), 0);
   });
 
+  it("fresnel-voltages: simple voltages 120° apart, line voltages √3 V leading by 30°", () => {
+    const c = circuitOf("fresnel-voltages");
+    const r = run(c);
+    const p = (label: string) => r.components[idOf(c, label)].phasor!;
+    const diff = (a: string, b: string) => ((((p(a).phase - p(b).phase + 180) % 360) + 360) % 360) - 180;
+    for (const v of ["V1", "V2", "V3"]) expect(p(v).rms).toBeCloseTo(230, 0);
+    for (const u of ["U12", "U23", "U31"]) expect(p(u).rms).toBeCloseTo(230 * Math.sqrt(3), 0);
+    expect(diff("V2", "V1")).toBeCloseTo(-120, 1);
+    expect(diff("V3", "V2")).toBeCloseTo(-120, 1);
+    expect(diff("U12", "V1")).toBeCloseTo(30, 1);
+    expect(diff("U23", "V2")).toBeCloseTo(30, 1);
+    expect(diff("U31", "V3")).toBeCloseTo(30, 1);
+  });
+
   it("star-balanced: I = J = V / R and no current in the neutral", () => {
     const c = circuitOf("star-balanced");
     const r = run(c);
@@ -533,6 +547,11 @@ describe("three-phase templates (230 V / 400 V, 50 Hz)", () => {
     const withNeutral = run(c);
     const currents = [polar(2.3, 0), polar(1.15, -120), polar(0.575, -240)];
     expect(read(withNeutral, c, "AN")).toBeCloseTo(abs(add(...currents)), 2);
+    // شعاع AN في فرينل هو i1 + i2 + i3 (الأمبيرمتر موجّه من النقطة المشتركة نحو المنبع).
+    const [re, im] = add(...currents);
+    const an = withNeutral.components[idOf(c, "AN")].phasor!;
+    const a1 = withNeutral.components[idOf(c, "A1")].phasor!;
+    expect(an.phase - a1.phase).toBeCloseTo((Math.atan2(im, re) * 180) / Math.PI, 1);
     expect(read(withNeutral, c, "VR1")).toBeCloseTo(230, 0);
 
     const open = setProp(c, idOf(c, "KN"), "closed", false);

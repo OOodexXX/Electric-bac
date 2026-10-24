@@ -51,7 +51,8 @@ function starLoad(b: Builder, [r1, r2, r3]: number[], neutralSwitch: boolean) {
   b.add("resistor", 26, 15, { vertical: true, label: "R2", props: { resistance: r2 } });
   b.add("resistor", 32, 15, { vertical: true, label: "R3", props: { resistance: r3 } });
   b.add("voltmeter", 17, 15, { vertical: true, label: "VR1", props: ac });
-  b.add("ammeter", 36, 13, { vertical: true, label: "AN", props: ac });
+  // معكوس: يقيس i_N من النقطة المشتركة نحو المنبع، فشعاعه في فرينل هو i1 + i2 + i3.
+  b.add("ammeter", 36, 13, { vertical: true, reversed: true, label: "AN", props: ac });
   if (neutralSwitch) b.add("switch", 34, 17, { label: "KN", props: { closed: true } });
   b.wire([11, 3], [20, 3]);
   b.wire([11, 5], [26, 5]);
@@ -1079,6 +1080,48 @@ export const TEMPLATES: CircuitTemplate[] = [
       b.wire([30, 3], [30, 13], [31, 13]);
       b.wire([29, 5], [29, 15], [31, 15]);
       b.wire([34, 17], [34, 19]);
+    }),
+  }),
+  T({
+    slug: "fresnel-voltages",
+    title: "تمثيل فرينل للتوترات البسيطة والمركبة",
+    category: "three-phase",
+    summary:
+      "ستة فولطمترات على شبكة 230 V / 400 V: V1 و V2 و V3 للتوترات البسيطة، و U12 و U23 و U31 للتوترات المركبة. شغّل الدارة وافتح لوحة «تمثيل فرينل» لترى أشعتها.",
+    explanation: [
+      "نمثّل كل مقدار جيبي x = X √2 sin(ωt + φ) بشعاع طوله القيمة المنتجة X وزاويته الطور φ. الأشعة تدور كلها بالسرعة ω، فنرسمها في لحظة واحدة (t = 0).",
+      "التوترات البسيطة V1 و V2 و V3: ثلاثة أشعة طولها 230 V، بين كل شعاعين 120°. V2 متأخر عن V1 بـ 120°، و V3 متأخر عن V2 بـ 120°.",
+      "التوتر المركب هو فرق شعاعين: U12 = V1 − V2. طوله √3 × V = 400 V تقريبًا، وهو متقدم عن V1 بـ 30°. كذلك U23 = V2 − V3 و U31 = V3 − V1.",
+      "مجموع الأشعة البسيطة معدوم: V1 + V2 + V3 = 0، وكذلك U12 + U23 + U31 = 0 (تشكل مثلثًا مغلقًا).",
+    ],
+    tryThis: [
+      "في لوحة فرينل: اقرأ الزاوية بين V1 و V2، ثم بين V1 و U12.",
+      "ارسم على ورقة V1 − V2 بطريقة متوازي الأضلاع، وقارن طوله واتجاهه بشعاع U12.",
+      "اختر U12 مرجعًا للأطوار: ما زاوية U23 و U31؟",
+    ],
+    lessonSlugs: ["fresnel"],
+    circuit: buildCircuit((b) => {
+      threePhaseSource(b);
+      const ac = { ac: true };
+      for (const [label, x] of [["V1", 12], ["V2", 16], ["V3", 20], ["U12", 26], ["U23", 32], ["U31", 38]] as const) {
+        b.add("voltmeter", x, 13, { vertical: true, label, props: ac });
+      }
+      b.wire([5, 3], [40, 3]);
+      b.wire([5, 5], [32, 5]);
+      b.wire([5, 7], [38, 7]);
+      b.wire([5, 9], [5, 19], [20, 19]);
+      // نزلات من الخطوط إلى الطرف + لكل فولطمتر (تقطع الخطوط الأخرى دون أن تتصل بها).
+      b.wire([12, 3], [12, 11]);
+      b.wire([16, 5], [16, 11]);
+      b.wire([20, 7], [20, 11]);
+      b.wire([26, 3], [26, 11]);
+      b.wire([32, 5], [32, 11]);
+      b.wire([38, 7], [38, 11]);
+      // الطرف − : الحيادي للبسيطة، والطور التالي للمركبة.
+      for (const x of [12, 16, 20]) b.wire([x, 15], [x, 19]);
+      b.wire([26, 15], [28, 15], [28, 5]);
+      b.wire([32, 15], [34, 15], [34, 7]);
+      b.wire([38, 15], [40, 15], [40, 3]);
     }),
   }),
   T({

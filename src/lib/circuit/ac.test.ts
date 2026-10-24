@@ -180,3 +180,78 @@ describe("three-phase source", () => {
     expect(v(at(1 / 4 + 2 / 3), "R3")).toBeCloseTo(230 * Math.SQRT2, 1);
   });
 });
+
+describe("Fresnel phasors of AC meters (fundamental over the last period)", () => {
+  // فرق طورين بالدرجات في ]−180°، 180°].
+  const diff = (a: number, b: number) => ((((a - b + 180) % 360) + 360) % 360) - 180;
+
+  it("three-phase: V1 at 0°, V2 at −120°, V3 at +120° (−240°), and U12 = √3 V leads V1 by 30°", () => {
+    const c = buildCircuit((b) => {
+      b.add("three_phase_source", 2, 6, { props: { voltage: 230, frequency: F } });
+      for (const [label, x] of [["V1", 12], ["V2", 16], ["V3", 20], ["U12", 26]] as const) {
+        b.add("voltmeter", x, 13, { vertical: true, label, props: { ac: true } });
+      }
+      b.wire([5, 3], [26, 3]);
+      b.wire([5, 5], [28, 5]);
+      b.wire([5, 7], [20, 7]);
+      b.wire([5, 9], [5, 19], [20, 19]);
+      b.wire([12, 3], [12, 11]);
+      b.wire([16, 5], [16, 11]);
+      b.wire([20, 7], [20, 11]);
+      b.wire([26, 3], [26, 11]);
+      b.wire([26, 15], [28, 15], [28, 5]);
+      for (const x of [12, 16, 20]) b.wire([x, 15], [x, 19]);
+    });
+    const r = run(c, 2).last;
+    const p = (label: string) => r.components[idOf(c, label)].phasor!;
+    for (const v of ["V1", "V2", "V3"]) expect(p(v).rms).toBeCloseTo(230, 1);
+    expect(p("V1").phase).toBeCloseTo(0, 1);
+    expect(diff(p("V2").phase, p("V1").phase)).toBeCloseTo(-120, 1);
+    expect(diff(p("V3").phase, p("V2").phase)).toBeCloseTo(-120, 1);
+    expect(p("U12").rms).toBeCloseTo(230 * Math.sqrt(3), 1);
+    expect(diff(p("U12").phase, p("V1").phase)).toBeCloseTo(30, 1);
+  });
+
+  // طور المولد 0° (أصل الزمن). الفولطمتر V على الوشيعة.
+  it("RL: the current lags the source by φ = arctan(Lω / R), and uL leads i by 90°", () => {
+    const R = 100;
+    const L = R / (2 * Math.PI * F); // Lω = R ⇒ φ = 45°
+    const c = buildCircuit((b) => {
+      b.add("ac_source", 0, 4, { vertical: true, label: "G", props: { voltage: U, frequency: F } });
+      b.add("ammeter", 4, 2, { label: "A", props: { ac: true } });
+      b.add("resistor", 10, 2, { label: "R", props: { resistance: R } });
+      b.add("inductor", 14, 4, { vertical: true, label: "L", props: { inductance: L } });
+      b.add("voltmeter", 18, 4, { vertical: true, label: "V", props: { ac: true } });
+      b.wire([0, 2], [2, 2]);
+      b.wire([6, 2], [8, 2]);
+      b.wire([12, 2], [18, 2]);
+      b.wire([0, 6], [18, 6]);
+    });
+    let state = EMPTY_DC_STATE;
+    let last!: SimulationOk;
+    for (let i = 0; i < 6 * 1000; i++) {
+      const r = simulate(c, { state, dt: T / 1000 });
+      if (!r.ok) throw new Error(r.errors[0].message);
+      state = r.state;
+      last = r;
+    }
+    const v = last.components[idOf(c, "V")].phasor!;
+    const i = last.components[idOf(c, "A")].phasor!;
+    expect(i.rms).toBeCloseTo(U / (R * Math.SQRT2), 3);
+    expect(v.rms).toBeCloseTo(U / Math.SQRT2, 1);
+    // أويلر العكسية تزيح الطور قليلًا (أقل من 0.5° عند T/1000).
+    expect(Math.abs(i.phase + 45)).toBeLessThan(0.5);
+    expect(Math.abs(diff(v.phase, i.phase) - 90)).toBeLessThan(0.5);
+  });
+
+  it("has no phasor before the first full period", () => {
+    const c = buildCircuit((b) => {
+      b.add("ac_source", 0, 4, { vertical: true, props: { voltage: U, frequency: F } });
+      b.add("voltmeter", 8, 4, { vertical: true, label: "V", props: { ac: true } });
+      b.wire([0, 2], [8, 2]);
+      b.wire([0, 6], [8, 6]);
+    });
+    expect(run(c, 0.5).last.components[idOf(c, "V")].phasor).toBeUndefined();
+    expect(run(c, 1).last.components[idOf(c, "V")].phasor).toBeDefined();
+  });
+});

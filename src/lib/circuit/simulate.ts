@@ -93,6 +93,8 @@ export type ComponentResult = {
   mosfet?: MosfetInternals;
   relay?: RelayInternals;
   thyristor?: ThyristorInternals;
+  // للفولطمتر والأمبيرمتر في المتناوب: شعاع فرينل للمقدار المقاس على آخر دور كامل.
+  phasor?: Phasor;
   // لراسم الاهتزاز: توتر كل قناة بالنسبة لمربط الأرضي ⏚ (null إذا كانت القناة غير موصولة).
   scope?: { y1: number | null; y2: number | null };
   // للمحول: التوتران والشدتان (القيم المنتجة في المتناوب) والاستطاعتان الفعالتان. i2 الخارجة من S1.
@@ -107,7 +109,23 @@ export type TransformerState = { is: number; vs: number; im: number; vm: number 
 // تراكم قيمة جهاز قياس خلال الدور الجاري، وآخر قيمتين على دور كامل.
 // last: القيمة في نهاية الخطوة السابقة، للتكامل بطريقة شبه المنحرف (الإشارة المقطوعة بالثايرستور تقفز
 // من 0 إلى قيمتها العظمى: قيمة نهاية الخطوة وحدها تُضيع نصف خطوة من الطاقة عند كل قفزة).
-export type MeterAccumulator = { elapsed: number; sum: number; sumSq: number; last?: number; average?: number; rms?: number };
+// re و im: تكامل x × sin(ωt) و x × cos(ωt) على الدور الجاري (تحويل فورييه للتوافقية الأساسية)،
+// ومنهما phasor على آخر دور كامل.
+export type MeterAccumulator = {
+  elapsed: number;
+  sum: number;
+  sumSq: number;
+  last?: number;
+  average?: number;
+  rms?: number;
+  re?: number;
+  im?: number;
+  phasor?: Phasor;
+};
+
+// شعاع فرينل للتوافقية الأساسية: x(t) ≈ rms × √2 × sin(ωt + phase). الطور بالدرجات، ومرجعه أصل الزمن،
+// أي طور المولد المتناوب الأول (التوتر البسيط v1 للمنبع ثلاثي الأطوار).
+export type Phasor = { rms: number; phase: number };
 
 export type TimerInternals = {
   // المقارن الأول: TRIG < ⅓ VCC (بدقة: < CV / 2) ⇒ يضبط القلاب (S).
@@ -747,24 +765,34 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
     const prev = a.last ?? value;
     a.sum += ((value + prev) / 2) * dt;
     a.sumSq += ((value * value + prev * prev) / 2) * dt;
+    // x(t) = X √2 sin(ωt + φ): (2/T) ∫ x sin(ωt) = X √2 cos φ، و (2/T) ∫ x cos(ωt) = X √2 sin φ.
+    const w = (2 * Math.PI) / period;
+    a.re = (a.re ?? 0) + ((value * Math.sin(w * time) + prev * Math.sin(w * (time - dt))) / 2) * dt;
+    a.im = (a.im ?? 0) + ((value * Math.cos(w * time) + prev * Math.cos(w * (time - dt))) / 2) * dt;
     a.last = value;
     const running = { average: a.sum / a.elapsed, rms: Math.sqrt(a.sumSq / a.elapsed) };
     if (a.elapsed >= period - dt / 2) {
       a.average = running.average;
       a.rms = running.rms;
+      const [re, im] = [(2 * a.re) / a.elapsed, (2 * a.im) / a.elapsed];
+      a.phasor = { rms: Math.hypot(re, im) / Math.SQRT2, phase: (Math.atan2(im, re) * 180) / Math.PI };
       a.elapsed = 0;
       a.sum = 0;
       a.sumSq = 0;
+      a.re = 0;
+      a.im = 0;
     }
     state.meters![key] = a;
-    // قبل اكتمال أول دور نعرض القيمة على الجزء المنقضي منه.
-    return a.average !== undefined ? { average: a.average, rms: a.rms!, complete: true } : { ...running, complete: false };
+    // قبل اكتمال أول دور نعرض القيمة على الجزء المنقضي منه (والشعاع لا يُعرف قبل دور كامل).
+    return a.average !== undefined
+      ? { average: a.average, rms: a.rms!, phasor: a.phasor, complete: true }
+      : { ...running, phasor: undefined, complete: false };
   };
-  const meterReading = (c: CircuitComponent, value: number, unit: string): Reading => {
+  const meterReading = (c: CircuitComponent, value: number, unit: string): { reading: Reading; phasor?: Phasor } => {
     const m = accumulate(c.id, value);
-    if (!m) return { value, unit, text: formatSI(value, unit) };
+    if (!m) return { reading: { value, unit, text: formatSI(value, unit) } };
     const shown = c.props.ac === true ? m.rms : m.average;
-    return { value: shown, unit, text: `${c.props.ac === true ? "AC" : "DC"} ${formatSI(shown, unit)}` };
+    return { reading: { value: shown, unit, text: `${c.props.ac === true ? "AC" : "DC"} ${formatSI(shown, unit)}` }, phasor: m.phasor };
   };
 
   for (const c of circuit.components) {
@@ -887,8 +915,11 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
         });
       }
     }
-    if (c.kind === "ammeter") result.reading = meterReading(c, current, "A");
-    if (c.kind === "voltmeter") result.reading = meterReading(c, shownVoltage, "V");
+    if (c.kind === "ammeter" || c.kind === "voltmeter") {
+      const m = meterReading(c, c.kind === "ammeter" ? current : shownVoltage, c.kind === "ammeter" ? "A" : "V");
+      result.reading = m.reading;
+      if (m.phasor) result.phasor = m.phasor;
+    }
     if (c.kind === "capacitor") result.reading = { value: shownVoltage, unit: "V", text: `u = ${formatSI(shownVoltage, "V")}` };
     if (c.kind === "inductor") result.reading = { value: current, unit: "A", text: `i = ${formatSI(current, "A")}` };
     if (c.kind === "wattmeter") {

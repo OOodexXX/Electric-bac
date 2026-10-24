@@ -46,6 +46,7 @@ import { Palette } from "./Palette";
 import { TemplateInfo, type LessonLink } from "./TemplateInfo";
 import { TimerInternalsPanel } from "./TimerInternals";
 import { appendScopeSamples, OscilloscopePanel, type ScopeSample } from "./Oscilloscope";
+import { FresnelPanel } from "./Fresnel";
 import { PropertiesPanel, type Selection } from "./PropertiesPanel";
 import { ComponentSymbol } from "./symbols";
 
@@ -201,6 +202,14 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   const acFreq = useMemo(() => acFrequency(live), [live]);
   const hasTransformer = useMemo(() => live.components.some((c) => c.kind === "transformer"), [live]);
   const scopes = useMemo(() => live.components.filter((c) => c.kind === "oscilloscope").map((c) => ({ id: c.id, label: c.label })), [live]);
+  // أجهزة القياس التي تُرسم أشعتها في لوحة فرينل (في دارة فيها مولد متناوب).
+  const meters = useMemo(
+    () =>
+      live.components
+        .filter((c) => c.kind === "voltmeter" || c.kind === "ammeter")
+        .map((c) => ({ id: c.id, label: c.label, unit: c.kind === "voltmeter" ? ("V" as const) : ("A" as const) })),
+    [live],
+  );
   // دارة تجمع عناصر منطقية وكهربائية: المحركان معًا عبر الجسر (mixed.ts)، والزمن يجري دائمًا.
   const mixedCircuit = useMemo(() => isMixedCircuit(live), [live]);
   const run = useMemo(
@@ -810,6 +819,9 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
         {showsAnalog && <AnalogChart signals={analog} history={analogSamples} now={simTime} window={analogWindow} />}
         {running && dc && scopes.length > 0 && (
           <OscilloscopePanel scopes={scopes} history={scopeSamples} now={simTime} window={timeWindowOf(live, 2)} period={acFreq > 0 ? 1 / acFreq : null} />
+        )}
+        {running && dc && acFreq > 0 && meters.length > 0 && (
+          <FresnelPanel entries={meters.map((m) => ({ ...m, phasor: dc.components[m.id]?.phasor }))} />
         )}
       </section>
 

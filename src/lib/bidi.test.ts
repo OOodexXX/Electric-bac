@@ -5,8 +5,14 @@ const ltr = (text: string) => splitBidi(text).flatMap((p) => (typeof p === "stri
 
 describe("splitBidi", () => {
   it("isolates formulas and units inside Arabic text", () => {
-    expect(ltr("هنا τ = 10 kΩ × 220 µF")).toEqual(["10 kΩ × 220 µF"]);
+    expect(ltr("هنا τ = 10 kΩ × 220 µF")).toEqual(["τ = 10 kΩ × 220 µF"]);
     expect(ltr("القيمة T = 1 دائمًا")).toEqual(["T = 1"]);
+  });
+
+  it("keeps Greek letters, roots and degrees inside the formula", () => {
+    expect(ltr("كل مقدار x = X √2 sin(ωt + φ) شعاع")).toEqual(["x = X √2 sin(ωt + φ)"]);
+    expect(ltr("طوله √3 × V تقريبًا، ومتقدم بـ 30° عن")).toEqual(["√3 × V", "30°"]);
+    expect(ltr("يحمل الحيادي الفرق: I_N = i1 + i2 + i3 ≠ 0.")).toEqual(["I_N = i1 + i2 + i3 ≠ 0"]);
   });
 
   it("keeps balanced parentheses inside the formula", () => {
