@@ -494,11 +494,12 @@ describe("thyristor and triac templates (ideal elements)", () => {
 });
 
 describe("three-phase templates (230 V / 400 V, 50 Hz)", () => {
-  const run = (c: Circuit, periods = 3) => {
+  // stepsPerPeriod: 1000 مع وشيعة أو مكثفة، كما في المحرر (maxStep).
+  const run = (c: Circuit, periods = 3, stepsPerPeriod = 200) => {
     let state = EMPTY_DC_STATE;
     let last!: SimulationOk;
-    for (let i = 0; i < periods * 200; i++) {
-      const r = stepTransient(c, state, 0.02 / 200);
+    for (let i = 0; i < periods * stepsPerPeriod; i++) {
+      const r = stepTransient(c, state, 0.02 / stepsPerPeriod);
       if (!r.ok) throw new Error(r.errors[0].message);
       state = r.state;
       last = r;
@@ -561,6 +562,51 @@ describe("three-phase templates (230 V / 400 V, 50 Hz)", () => {
     const withoutNeutral = run(open);
     expect(read(withoutNeutral, c, "AN")).toBeLessThan(0.01);
     expect(read(withoutNeutral, c, "VR1")).toBeCloseTo(abs(add(v[0], scale(vO, -1))), 0);
+  });
+
+  // الحمولة RL: Z = 50 Ω، cos φ = 0.8، I = 4.6 A، P = √3 U I cos φ، Q = √3 U I sin φ.
+  const U = 230 * Math.sqrt(3);
+  const I = 230 / 50;
+  const P = Math.sqrt(3) * U * I * 0.8;
+  const Q = Math.sqrt(3) * U * I * 0.6;
+  // أويلر العكسية عند T/1000: أخطاء أقل من 0.5 %.
+  const near = (actual: number, expected: number, tolerance = 0.005) =>
+    expect(Math.abs(actual - expected)).toBeLessThan(tolerance * Math.abs(expected));
+  const watt = (r: SimulationOk, c: Circuit, label: string) => r.components[idOf(c, label)].wattmeter!;
+
+  it("three-phase-power: P1 = V I cos φ, P = 3 P1 = √3 U I cos φ, Q1 = V I sin φ", { timeout: 30000 }, () => {
+    const c = circuitOf("three-phase-power");
+    const r = run(c, 5, 1000);
+    near(read(r, c, "A1"), I);
+    near(read(r, c, "U12"), U);
+    const w = watt(r, c, "W1");
+    near(3 * w.p, P);
+    near(3 * w.q!, Q);
+    expect(w.phi!).toBeCloseTo((Math.acos(0.8) * 180) / Math.PI, 0);
+    near(w.cosPhi, 0.8);
+  });
+
+  it("two-wattmeter: P = P1 + P2 and Q = √3 (P1 − P2)", { timeout: 30000 }, () => {
+    const c = circuitOf("two-wattmeter");
+    const r = run(c, 5, 1000);
+    const [p1, p2] = [watt(r, c, "W1").p, watt(r, c, "W2").p];
+    const phi = Math.acos(0.8);
+    near(p1, U * I * Math.cos(phi - Math.PI / 6));
+    near(p2, U * I * Math.cos(phi + Math.PI / 6));
+    near(p1 + p2, P);
+    near(Math.sqrt(3) * (p1 - p2), Q);
+  });
+
+  it("power-factor-correction: P unchanged, Q′ = Q − 3 U² C ω, cos φ′ ≈ 0.95 and a smaller line current", { timeout: 30000 }, () => {
+    const c = circuitOf("power-factor-correction");
+    const r = run(c, 5, 1000);
+    const [p1, p2] = [watt(r, c, "W1").p, watt(r, c, "W2").p];
+    const qc = 3 * U * U * 7.2e-6 * 100 * Math.PI;
+    near(p1 + p2, P);
+    near(Math.sqrt(3) * (p1 - p2), Q - qc, 0.01);
+    const cosPhi = P / Math.hypot(P, Q - qc);
+    expect(cosPhi).toBeCloseTo(0.95, 2);
+    near(read(r, c, "A1"), P / (Math.sqrt(3) * U * cosPhi));
   });
 
   it("delta-balanced: J = U / R and I = √3 × J", () => {

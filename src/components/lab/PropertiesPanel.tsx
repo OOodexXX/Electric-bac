@@ -171,6 +171,11 @@ function Measurements({ kind, result }: { kind: CircuitComponent["kind"]; result
       ["U", formatSI(w.u, "V")],
       ["I", formatSI(w.i, "A")],
     ];
+    if (w.phi !== undefined && w.q !== undefined) {
+      rows.push(["الزاوية φ بين u و i", `${w.phi.toFixed(1)}°`], ["الاستطاعة الارتكاسية Q = U I sin φ", formatSI(w.q, "var")]);
+      hint =
+        "φ: تأخر الشدة المقاسة عن التوتر المقاس، محسوب من أشعة فرينل على آخر دور كامل. إذا قاس الواطمتر توتر حمولة وشدتها: φ > 0 حمولة حثية، و φ < 0 سعوية. في طريقة الواطمترين لا تساوي φ هنا زاوية الحمولة، لأن الواطمتر يقيس توترًا مركبًا وتيار خط.";
+    }
   }
   if (result.relay) {
     const r = result.relay;

@@ -255,3 +255,46 @@ describe("Fresnel phasors of AC meters (fundamental over the last period)", () =
     expect(run(c, 1).last.components[idOf(c, "V")].phasor).toBeDefined();
   });
 });
+
+describe("wattmeter on AC: φ and Q from the phasors", () => {
+  // المولد G عمودي في (0,4)، W في (4,2): I1 (2,2) I2 (6,2) U1 (3,4) U2 (5,4)، ثم R و X على التسلسل.
+  const R = 100;
+  const omega = 2 * Math.PI * F;
+  const load = (kind: "inductor" | "capacitor") =>
+    buildCircuit((b) => {
+      b.add("ac_source", 0, 4, { vertical: true, props: { voltage: U, frequency: F } });
+      b.add("wattmeter", 4, 2, { label: "W" });
+      b.add("resistor", 8, 2, { props: { resistance: R } });
+      // X = R ⇒ |φ| = 45°.
+      b.add(kind, 12, 4, { vertical: true, props: kind === "inductor" ? { inductance: R / omega } : { capacitance: 1 / (R * omega) } });
+      b.wire([0, 2], [2, 2]);
+      b.wire([3, 4], [1, 4], [1, 2]);
+      b.wire([5, 4], [5, 6]);
+      b.wire([10, 2], [12, 2]);
+      b.wire([0, 6], [12, 6]);
+    });
+  const measure = (c: Circuit) => {
+    let state = EMPTY_DC_STATE;
+    let last!: SimulationOk;
+    for (let i = 0; i < 6 * 1000; i++) {
+      const r = simulate(c, { state, dt: T / 1000 });
+      if (!r.ok) throw new Error(r.errors[0].message);
+      state = r.state;
+      last = r;
+    }
+    return last.components[idOf(c, "W")].wattmeter!;
+  };
+  const i = U / (R * Math.SQRT2);
+
+  it("inductive load: φ ≈ +45° and Q = U I sin φ > 0", () => {
+    const w = measure(load("inductor"));
+    expect(Math.abs(w.phi! - 45)).toBeLessThan(0.5);
+    expect(Math.abs(w.q! - U * i * Math.SQRT1_2)).toBeLessThan(0.01 * U * i);
+  });
+
+  it("capacitive load: φ ≈ −45° and Q < 0", () => {
+    const w = measure(load("capacitor"));
+    expect(Math.abs(w.phi! + 45)).toBeLessThan(0.5);
+    expect(Math.abs(w.q! + U * i * Math.SQRT1_2)).toBeLessThan(0.01 * U * i);
+  });
+});

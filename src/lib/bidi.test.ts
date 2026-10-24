@@ -13,6 +13,8 @@ describe("splitBidi", () => {
     expect(ltr("كل مقدار x = X √2 sin(ωt + φ) شعاع")).toEqual(["x = X √2 sin(ωt + φ)"]);
     expect(ltr("طوله √3 × V تقريبًا، ومتقدم بـ 30° عن")).toEqual(["√3 × V", "30°"]);
     expect(ltr("يحمل الحيادي الفرق: I_N = i1 + i2 + i3 ≠ 0.")).toEqual(["I_N = i1 + i2 + i3 ≠ 0"]);
+    expect(ltr("سعة كل مكثفة: C = P (tan φ − tan φ′) / (3 U² ω).")).toEqual(["C = P (tan φ − tan φ′) / (3 U² ω)"]);
+    expect(ltr("تقدم Q_C = −3 U² C ω، فتعوض")).toEqual(["Q_C = −3 U² C ω"]);
   });
 
   it("keeps balanced parentheses inside the formula", () => {

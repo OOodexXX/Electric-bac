@@ -100,7 +100,9 @@ export type ComponentResult = {
   // للمحول: التوتران والشدتان (القيم المنتجة في المتناوب) والاستطاعتان الفعالتان. i2 الخارجة من S1.
   transformer?: { u1: number; i1: number; u2: number; i2: number; p1: number; p2: number; ratio: number };
   // للواطمتر في المتناوب: الاستطاعة الفعالة P (متوسط u × i)، والظاهرية S = U × I، ومعامل الاستطاعة.
-  wattmeter?: { p: number; s: number; cosPhi: number; u: number; i: number };
+  // phi: زاوية تأخر i عن u (بالدرجات، موجبة في الحمولة الحثية)، و q = U × I × sin φ (موجبة في الحثية)،
+  // من أشعة التوافقية الأساسية. غائبتان قبل دور كامل.
+  wattmeter?: { p: number; s: number; cosPhi: number; u: number; i: number; phi?: number; q?: number };
 };
 
 // تيار وتوتر فرعي المحول (التسرب في الثانوي، والتمغنط في الأولي) في آخر خطوة، لطريقة شبه المنحرف.
@@ -935,6 +937,11 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
       if (p && ur && ir) {
         const s = ur.rms * ir.rms;
         result.wattmeter = { p: p.average, s, cosPhi: s > 0 ? Math.min(1, Math.abs(p.average) / s) : 1, u: ur.rms, i: ir.rms };
+        if (ur.phasor && ir.phasor) {
+          const phi = ((((ur.phasor.phase - ir.phasor.phase + 180) % 360) + 360) % 360) - 180;
+          result.wattmeter.phi = phi;
+          result.wattmeter.q = ur.phasor.rms * ir.phasor.rms * Math.sin((phi * Math.PI) / 180);
+        }
         result.reading = { value: p.average, unit: "W", text: `P = ${formatSI(p.average, "W")}` };
       }
     }
