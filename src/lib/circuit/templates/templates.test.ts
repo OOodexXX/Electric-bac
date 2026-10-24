@@ -3,7 +3,7 @@ import { DRAFT_LESSONS } from "../../curriculum/draft-data";
 import { EMPTY_LOGIC_STATE, simulateLogic, type LogicOk, type LogicState } from "../logic";
 import { setProp, type Circuit } from "../model";
 import { runCircuit } from "../run";
-import { EMPTY_DC_STATE, simulate, type DcState, type SimulationOk } from "../simulate";
+import { EMPTY_DC_STATE, simulate, stepTransient, type DcState, type SimulationOk } from "../simulate";
 import { parseCircuit, serializeCircuit } from "../storage";
 import { getTemplate, TEMPLATES, templatesForLesson } from "./index";
 
@@ -49,7 +49,7 @@ describe("template library", () => {
     const run = runCircuit(t.circuit);
     expect(run.result.ok, JSON.stringify(!run.result.ok && run.result.errors)).toBe(true);
     if (run.result.ok) {
-      const bad = run.result.warnings.filter((w) => w.code === "logic-floating" || w.code === "shorted-component");
+      const bad = run.result.warnings.filter((w) => w.code === "logic-floating" || w.code === "shorted-component" || w.code === "timer-floating" || w.code === "timer-supply");
       expect(bad.map((w) => w.message)).toEqual([]);
     }
   });
@@ -173,5 +173,65 @@ describe("rc-charge-discharge", () => {
     c = setProp(setProp(c, idOf(c, "K1"), "closed", false), idOf(c, "K2"), "closed", true);
     const discharged = step(c, 4700 * 220e-6, charged.state);
     expect(Math.abs(discharged.components[idOf(c, "C")].voltage)).toBeCloseTo(u * Math.exp(-1), 1);
+  });
+});
+
+describe("NE555 templates", () => {
+  // يتقدم بخطوات 1 ms كما يفعل المختبر، ويسجل توتر مخرج U1 وتوتر C1.
+  const advance = (circuit: Circuit, seconds: number, start: DcState, t0 = 0) => {
+    let state = start;
+    const samples: { t: number; out: number; uc: number; lamp: number }[] = [];
+    for (let i = 1; i <= Math.round(seconds / 1e-3); i++) {
+      const r = stepTransient(circuit, state, 1e-3) as SimulationOk;
+      state = r.state;
+      samples.push({
+        t: t0 + i * 1e-3,
+        out: r.components[idOf(circuit, "U1")].voltage,
+        uc: r.components[idOf(circuit, "C1")].voltage,
+        lamp: Math.abs(r.components[idOf(circuit, "H")].current),
+      });
+    }
+    return { samples, state };
+  };
+  const fallingEdges = (s: { t: number; out: number }[]) => s.filter((x, i) => i > 0 && s[i - 1].out >= 6 && x.out < 6).map((x) => x.t);
+  const risingEdges = (s: { t: number; out: number }[]) => s.filter((x, i) => i > 0 && s[i - 1].out < 6 && x.out >= 6).map((x) => x.t);
+
+  it("are listed for the NE555 lessons", () => {
+    expect(templatesForLesson("ne555").map((t) => t.slug)).toEqual(["ne555-astable", "ne555-monostable"]);
+    expect(templatesForLesson("ne555-clock").map((t) => t.slug)).toEqual(["ne555-astable"]);
+    expect(templatesForLesson("timer-ne555").map((t) => t.slug)).toEqual(["ne555-monostable"]);
+  });
+
+  it("ne555-astable: blinks at ≈ 0.99 Hz, C1 between 4 V and 8 V, tH ≈ 0.54 s, tL ≈ 0.47 s", () => {
+    const c = circuitOf("ne555-astable");
+    const { samples } = advance(c, 5, EMPTY_DC_STATE);
+    const rises = risingEdges(samples);
+    const period = (rises.at(-1)! - rises[1]) / (rises.length - 2);
+    expect(1 / period).toBeCloseTo(1.44 / ((10_000 + 2 * 68_000) * 10e-6), 1);
+    const fall = fallingEdges(samples).find((t) => t > rises[1])!;
+    expect(fall - rises[1]).toBeCloseTo(0.54, 1);
+    expect(rises[2] - fall).toBeCloseTo(0.47, 1);
+    const later = samples.filter((s) => s.t > rises[1]);
+    expect(Math.max(...later.map((s) => s.uc))).toBeCloseTo(8, 1);
+    expect(Math.min(...later.map((s) => s.uc))).toBeCloseTo(4, 1);
+    // المصباح يسحب حوالي 100 mA، أقل من 200 mA المسموح بها لمخرج NE555.
+    expect(Math.max(...samples.map((s) => s.lamp))).toBeLessThan(0.2);
+  });
+
+  it("ne555-monostable: a short press lights the lamp for 1.1 × R × C1 ≈ 1.1 s", () => {
+    const c = circuitOf("ne555-monostable");
+    const idle = advance(c, 0.5, EMPTY_DC_STATE);
+    expect(idle.samples.every((s) => s.out < 0.01)).toBe(true);
+    const pressed = advance(setProp(c, idOf(c, "BP"), "pressed", true), 0.02, idle.state, 0.5);
+    const after = advance(c, 2, pressed.state, 0.52);
+    const fall = fallingEdges([...pressed.samples, ...after.samples])[0];
+    expect(fall - 0.5).toBeCloseTo(1.1 * 100_000 * 10e-6, 1);
+    expect(after.samples.at(-1)!.out).toBeLessThan(0.01);
+  });
+
+  it("ne555-monostable: holding the button keeps OUT high past T", () => {
+    const c = circuitOf("ne555-monostable");
+    const held = advance(setProp(c, idOf(c, "BP"), "pressed", true), 1.5, EMPTY_DC_STATE);
+    expect(held.samples.at(-1)!.out).toBeGreaterThan(11);
   });
 });

@@ -83,6 +83,9 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   const [running, setRunning] = useState(false);
   // أزرار ضاغطة مضغوطة حاليًا (أثناء التشغيل). حالة مؤقتة لا تُحفظ في السجل.
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  // الزمن المحاكى لحظة الضغط على كل زر، والأزرار التي تنتظر خطوة زمنية قبل تحريرها (انظر release).
+  const pressedAt = useRef(new Map<string, number>());
+  const pendingRelease = useRef(new Set<string>());
   const [flowMode, setFlowMode] = useState<FlowMode>("both");
   // مقياس السرعة (px/s لكل أمبير). يُثبَّت عند أول تيار بعد «تشغيل»، ثم لا يتغير
   // حتى تبقى السرعة متناسبة مع الشدة عندما يغيّر الطالب القيم.
@@ -389,6 +392,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
       return;
     }
     if (running && comp.kind === "push_button") {
+      pressedAt.current.set(comp.id, simTime);
       setHeld((h) => new Set(h).add(comp.id));
       setDrag({ kind: "hold", id: comp.id });
       return;
@@ -461,12 +465,26 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     return attached ? { at: to, rotation: comp.rotation } : snapOntoWire(circuit, comp.kind, to, comp.rotation);
   };
 
-  const release = (id: string) =>
+  const unhold = (ids: Iterable<string>) =>
     setHeld((h) => {
       const next = new Set(h);
-      next.delete(id);
+      for (const id of ids) next.delete(id);
       return next;
     });
+  // نقرة سريعة على الزر الضاغط قد تبدأ وتنتهي بين خطوتين زمنيتين (كل 50 ms)، فلا يراها المحرك
+  // (مثلًا لا تنطلق المؤجلة NE555). لذلك إذا كان الزمن يجري ولم يتقدم منذ الضغط، يبقى الزر مضغوطًا
+  // حتى الخطوة التالية.
+  const release = (id: string) => {
+    const timeFlows = (isLogic || isTransient) && !paused;
+    if (timeFlows && pressedAt.current.get(id) === latest.current.simTime) pendingRelease.current.add(id);
+    else unhold([id]);
+  };
+  useEffect(() => {
+    if (pendingRelease.current.size === 0) return;
+    const ids = [...pendingRelease.current];
+    pendingRelease.current.clear();
+    unhold(ids);
+  }, [simTime, paused]);
 
   const newCircuit = () => {
     if (circuit.components.length + circuit.wires.length === 0) return;
@@ -479,6 +497,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   // كل ما يخص التشغيل الجاري يُصفَّر عند التشغيل/الإيقاف أو فتح دارة أخرى.
   const resetSimulation = () => {
     setHeld(new Set());
+    pendingRelease.current.clear();
     setScale(null);
     setBoost(1);
     setLogicState(EMPTY_LOGIC_STATE);

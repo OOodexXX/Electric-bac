@@ -1,5 +1,5 @@
 import type { Circuit } from "../model";
-import { buildCircuit } from "./build";
+import { buildCircuit, type Builder } from "./build";
 
 // مكتبة قوالب المختبر (قرار 2026-10-23 في docs/decisions.md).
 // كل قالب: دارة جاهزة + شرح قصير + تجارب مقترحة + الدروس المرتبطة (slug الدرس في المنهج).
@@ -12,13 +12,35 @@ import { buildCircuit } from "./build";
 //   قلاب D/T/RS: مدخلان (x-3,y∓1) → Q (x+3,y-1)، Q̄ (x+3,y+1)
 //   عداد / سجل: مدخلان (x-3,y∓1) → Q0..Q3 (x+3, y-3/-1/+1/+3)
 //   عنصر بطرفين: (x-2,y) و (x+2,y) — مولد: + يسارًا و − يمينًا
+//   NE555: TRIG (x-4,y-2) THR (x-4,y) DIS (x-4,y+2) — OUT (x+4,y-2) RST (x+4,y) CV (x+4,y+2) — VCC (x,y-4) GND (x,y+4)
 
-export type TemplateCategory = "sequential-logic" | "electricity-basics";
+export type TemplateCategory = "sequential-logic" | "timers" | "electricity-basics";
 
 export const TEMPLATE_CATEGORIES: { id: TemplateCategory; label: string }[] = [
   { id: "sequential-logic", label: "المنطق التعاقبي" },
+  { id: "timers", label: "المؤجلات و NE555" },
   { id: "electricity-basics", label: "أساسيات الكهرباء" },
 ];
+
+// هيكل مشترك لدارتي NE555: المولد، خطا التغذية (y = 1) والأرضي (y = 19)، VCC و GND، RST بـ VCC،
+// مكثفة 10 nF على CV، ومصباح على المخرج. المؤقت في (26, 9).
+// سلك RST يقطع سلك المخرج دون أن يتصل به (لا نقطة لحام عند التقاطع).
+function timerSkeleton(b: Builder) {
+  b.add("dc_source", 4, 10, { vertical: true, label: "G", props: { voltage: 12 } });
+  b.add("timer555", 26, 9, { label: "U1" });
+  b.wire([4, 8], [4, 1], [32, 1]);
+  b.wire([4, 12], [4, 19], [38, 19]);
+  b.wire([26, 5], [26, 1]);
+  b.wire([26, 13], [26, 19]);
+  b.wire([30, 9], [32, 9], [32, 1]);
+  // مصباح 12 V / 1.2 W: 100 mA، أقل من 200 mA التي يتحملها مخرج NE555.
+  b.add("lamp", 36, 11, { vertical: true, label: "H", props: { ratedVoltage: 12, ratedPower: 1.2 } });
+  b.wire([30, 7], [36, 7], [36, 9]);
+  b.wire([36, 13], [36, 19]);
+  b.add("capacitor", 30, 15, { vertical: true, label: "C2", props: { capacitance: 10e-9 } });
+  b.wire([30, 11], [30, 13]);
+  b.wire([30, 17], [30, 19]);
+}
 
 export type CircuitTemplate = {
   slug: string;
@@ -239,7 +261,7 @@ export const TEMPLATES: CircuitTemplate[] = [
   T({
     slug: "rc-charge-discharge",
     title: "شحن المكثفة وتفريغها (الخلية RC)",
-    category: "sequential-logic",
+    category: "timers",
     summary: "أغلق K1 لتشحن المكثفة عبر R1، ثم افتحه وأغلق K2 لتفرغها عبر R2. راقب المنحنيات أسفل اللوحة.",
     explanation: [
       "عند الشحن لا يقفز توتر المكثفة فورًا: يرتفع تدريجيًا نحو توتر المولد، والشدة تبدأ كبيرة (E / R1) ثم تتناقص نحو الصفر. لاحظ تباطؤ الإلكترونات.",
@@ -272,6 +294,75 @@ export const TEMPLATES: CircuitTemplate[] = [
       b.add("voltmeter", 38, 7, { vertical: true, label: "V1" });
       b.wire([34, 4], [38, 4], [38, 5]);
       b.wire([38, 9], [38, 10]);
+    }),
+  }),
+  T({
+    slug: "ne555-astable",
+    title: "ساعة غير مستقرة بالدارة NE555 (Astable)",
+    category: "timers",
+    summary: "شغّل الدارة: المصباح يومض نحو مرة في الثانية. راقب توتر المكثفة C1 ومخرج المؤقت في المنحنيات، ولوحة «داخل المؤقت».",
+    explanation: [
+      "عند التشغيل تكون C1 فارغة، فـ TRIG أقل من 1/3 VCC: المقارن 1 يضبط القلاب، فيصبح المخرج عاليًا ويُحصر ترانزستور التفريغ. تشحن C1 عبر R1 و R2.",
+      "عندما يبلغ توتر C1 الثلثين، أي 2/3 VCC = 8 V، يُفعَّل المقارن 2 فيصفّر القلاب: المخرج 0 V، والترانزستور يتشبع فتفرغ C1 عبر R2 وحدها نحو المربط DIS.",
+      "عندما ينزل التوتر إلى الثلث، أي 1/3 VCC = 4 V، يُضبط القلاب من جديد. وهكذا تتأرجح C1 بين 4 V و 8 V، والمخرج إشارة مربعة لا تستقر أبدًا: هذه ساعة.",
+      "مدة الحالة العالية tH = 0.69 × (R1 + R2) × C1، أي حوالي 0.54 s. ومدة الحالة المنخفضة tL = 0.69 × R2 × C1، أي حوالي 0.47 s. والتردد f = 1.44 / ((R1 + 2 R2) × C1)، أي حوالي 0.99 Hz.",
+      "المكثفة C2 (10 nF) على المربط CV تحمي العتبتين من الاضطرابات، ولا تغيّر الأزمنة.",
+    ],
+    tryThis: [
+      "قِس من المنحنى مدتي الحالتين العالية والمنخفضة وقارنهما بالقانون. لاحظ أن الدورة الأولى أطول: C1 تبدأ من 0 V لا من 4 V.",
+      "ضاعف C1: ماذا يحدث للتردد؟",
+      "اجعل R2 أكبر بكثير من R1: تقترب مدة الحالة العالية من مدة الحالة المنخفضة.",
+      "صِل RST بالأرضي بدل VCC: يتوقف الوميض ويبقى المخرج 0 V.",
+    ],
+    lessonSlugs: ["ne555", "ne555-clock"],
+    circuit: buildCircuit((b) => {
+      timerSkeleton(b);
+      b.add("resistor", 14, 4, { vertical: true, label: "R1", props: { resistance: 10_000 } });
+      b.wire([14, 1], [14, 2]);
+      b.wire([14, 6], [14, 11], [22, 11]);
+      b.add("resistor", 14, 13, { vertical: true, label: "R2", props: { resistance: 68_000 } });
+      // العقدة TRIG = THR = C1. سلكها العمودي يقطع سلك DIS دون أن يتصل به.
+      b.wire([14, 15], [18, 15]);
+      b.wire([18, 15], [18, 7], [22, 7]);
+      b.wire([18, 9], [22, 9]);
+      b.add("capacitor", 18, 17, { vertical: true, label: "C1", props: { capacitance: 10e-6 } });
+    }),
+  }),
+  T({
+    slug: "ne555-monostable",
+    title: "مؤجلة أحادية الاستقرار بالدارة NE555 (Monostable)",
+    category: "timers",
+    summary: "شغّل الدارة ثم اضغط على الزر BP ضغطة قصيرة: يشتعل المصباح مدة محددة (حوالي 1.1 s) ثم ينطفئ وحده.",
+    explanation: [
+      "في الراحة يكون TRIG موصولًا بـ VCC عبر Rp، فالمقارن 1 غير مفعّل. القلاب في الحالة 0: المخرج 0 V والترانزستور مشبع، فيبقى توتر C1 صفرًا. هذه هي الحالة المستقرة الوحيدة.",
+      "الضغط على BP ينزل TRIG تحت 1/3 VCC: يُضبط القلاب، فيصبح المخرج عاليًا ويُحصر الترانزستور، وتبدأ C1 بالشحن عبر R.",
+      "عندما يبلغ توتر C1 الثلثين، أي 2/3 VCC = 8 V، يصفّر المقارن 2 القلاب: يعود المخرج إلى 0 V وتفرغ C1 فورًا عبر DIS. تعود الدارة إلى حالتها المستقرة وتنتظر ضغطة جديدة.",
+      "مدة التأجيل T = 1.1 × R × C1 = 1.1 × 100 kΩ × 10 µF، أي حوالي 1.1 s. لا تتعلق بمدة الضغط ما دامت الضغطة أقصر من T.",
+    ],
+    tryThis: [
+      "قِس مدة اشتعال المصباح من منحنى U1 OUT وقارنها بـ 1.1 × R × C1.",
+      "ضاعف R: كم تصبح مدة التأجيل؟",
+      "اضغط مرة ثانية أثناء التأجيل: لا يتغير شيء، لأن القلاب مضبوط أصلًا.",
+      "اضغط على الزر مطولًا (أكثر من 1.1 s): يبقى المخرج عاليًا ما دام TRIG منخفضًا، لأن للمقارن 1 الأولوية على المقارن 2.",
+    ],
+    lessonSlugs: ["ne555", "timer-ne555"],
+    circuit: buildCircuit((b) => {
+      timerSkeleton(b);
+      b.add("resistor", 16, 4, { vertical: true, label: "R", props: { resistance: 100_000 } });
+      b.wire([16, 1], [16, 2]);
+      // العقدة THR = DIS = C1.
+      b.wire([16, 6], [16, 11], [22, 11]);
+      b.wire([16, 9], [22, 9]);
+      b.add("capacitor", 16, 15, { vertical: true, label: "C1", props: { capacitance: 10e-6 } });
+      b.wire([16, 11], [16, 13]);
+      b.wire([16, 17], [16, 19]);
+      // TRIG مسحوب إلى VCC بـ Rp، والزر BP ينزله إلى GND. سلكه يقطع سلك R دون أن يتصل به.
+      b.add("resistor", 10, 4, { vertical: true, label: "Rp", props: { resistance: 10_000 } });
+      b.wire([10, 1], [10, 2]);
+      b.wire([10, 6], [10, 7], [22, 7]);
+      b.add("push_button", 10, 11, { vertical: true, label: "BP" });
+      b.wire([10, 7], [10, 9]);
+      b.wire([10, 13], [10, 19]);
     }),
   }),
   T({
