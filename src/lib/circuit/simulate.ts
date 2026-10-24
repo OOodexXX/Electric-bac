@@ -1,7 +1,19 @@
 import { getDef } from "./catalog";
 import { pointKey, terminalPoints, type Circuit, type CircuitComponent, type Point } from "./model";
 import type { LogicValue } from "./logic";
+import {
+  CONTROL_PIN,
+  SWITCHING,
+  type DiodeMode,
+  type MosfetInternals,
+  type RelayInternals,
+  type Stamp,
+  type SwitchingMode,
+  type TransistorInternals,
+} from "./switching";
 import { formatSI } from "./units";
+
+export type { DiodeMode } from "./switching";
 
 // محرك التيار المستمر: التحليل العقدي المعدّل (MNA).
 // المجاهيل: جهد كل عقدة (ما عدا المرجع) وتيار كل مولد جهد.
@@ -24,12 +36,6 @@ export const TIMER_OUTPUT_RESISTANCE = 1; // Ω
 export const TIMER_DISCHARGE_RESISTANCE = 1; // Ω
 // RST يُفعّل (تصفير) تحت هذا التوتر بالنسبة لـ GND.
 export const TIMER_RESET_VOLTAGE = 0.7; // V
-// الثنائي المار: منبع توتر بقيمة العتبة مع مقاومة صغيرة جدًا (حيلة حسابية، كالأسلاك).
-export const DIODE_ON_RESISTANCE = 1e-3; // Ω
-const DIODE_TOLERANCE = 1e-6; // V
-
-const isDiode = (c: CircuitComponent) => c.kind === "diode" || c.kind === "led" || c.kind === "zener";
-const threshold = (c: CircuitComponent) => c.props.threshold as number;
 // مجال التغذية في وثيقة الصانع.
 const TIMER_SUPPLY_RANGE = [4.5, 16] as const; // V
 const ZERO_CURRENT = 1e-9; // A: أقل من 1 nA يُعتبر صفرًا (بقايا التقريب الحسابي).
@@ -53,7 +59,10 @@ export type IssueCode =
   | "bridge-floating"
   | "diode-overload"
   | "led-overload"
-  | "diode-unstable";
+  | "diode-unstable"
+  | "transistor-overload"
+  | "relay-overload"
+  | "control-floating";
 export type Issue = { code: IssueCode; message: string; componentIds: string[] };
 
 export type Reading = { value: number; unit: string; text: string };
@@ -73,12 +82,12 @@ export type ComponentResult = {
   logic?: LogicValue;
   // للمؤقت NE555: ما يحدث داخله.
   timer?: TimerInternals;
-  // للثنائيات: الحالة التي حُلّت بها الدارة.
+  // للعناصر غير الخطية (switching.ts): الحالة التي حُلّت بها الدارة وما يلزم لعرضها.
   diode?: { mode: DiodeMode };
+  transistor?: TransistorInternals;
+  mosfet?: MosfetInternals;
+  relay?: RelayInternals;
 };
-
-// الثنائي المثالي بالحالات: مار (توتر العتبة)، محصور (لا تيار)، أو منطقة زينر (توتر Vz عكسيًا).
-export type DiodeMode = "on" | "off" | "breakdown";
 
 export type TimerInternals = {
   // المقارن الأول: TRIG < ⅓ VCC (بدقة: < CV / 2) ⇒ يضبط القلاب (S).
@@ -103,8 +112,9 @@ export type DcState = {
   capVoltage: Record<string, number>;
   indCurrent: Record<string, number>;
   latch?: Record<string, boolean>;
-  // آخر حالة لكل ثنائي: تخمين أول للخطوة التالية (لا يغيّر النتيجة، يسرّع الحل فقط).
-  diodes?: Record<string, DiodeMode>;
+  // حالة كل عنصر غير خطي (ثنائي، ترانزستور، مرحل). للمرحل هي ذاكرة حقيقية (تخلّف بين الإغلاق والفتح)،
+  // وللباقي تخمين أول للخطوة التالية فقط.
+  modes?: Record<string, SwitchingMode>;
 };
 export const EMPTY_DC_STATE: DcState = { capVoltage: {}, indCurrent: {} };
 // المحاكاة مع الزمن: الحالة السابقة وطول الخطوة dt بالثانية.
@@ -353,6 +363,16 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
       });
     }
   }
+  for (const c of circuit.components) {
+    const pin = CONTROL_PIN[c.kind];
+    if (pin && floating(c, 0)) {
+      warnings.push({
+        code: "control-floating",
+        message: `${c.label}: مدخل التحكم ${pin} غير موصول، فحالته في الواقع غير محددة. اعتبرناه 0 V (محصور).`,
+        componentIds: [c.id],
+      });
+    }
+  }
 
   // ---------- بناء المصفوفة وحلها ----------
   // latch: حالة قلاب كل مؤقت، وهي تحدد المخرج والترانزستور المفرّغ.
@@ -360,10 +380,11 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   const size = (n > 0 ? n - 1 : 0) + sources.length;
   // العقد غير المربوطة بالمرجع في آخر حل (انظر floatingAt).
   let isolated = new Set<number>();
-  // حالة كل ثنائي، تتحدد بالتكرار في solveAll.
-  const diodes = circuit.components.filter(isDiode);
-  const modes: Record<string, DiodeMode> = {};
-  for (const c of diodes) modes[c.id] = transient?.state.diodes?.[c.id] ?? "off";
+  // حالة كل عنصر غير خطي (switching.ts)، تتحدد بالتكرار في solveAll.
+  const switching = circuit.components.filter((c) => SWITCHING[c.kind]);
+  const handler = (c: CircuitComponent) => SWITCHING[c.kind]!;
+  const modes: Record<string, SwitchingMode> = {};
+  for (const c of switching) modes[c.id] = transient?.state.modes?.[c.id] ?? handler(c).initial;
   const solveWith = (latch: Record<string, boolean>): number[] | null => {
     const A = Array.from({ length: size }, () => new Array<number>(size).fill(0));
     const rhs = new Array<number>(size).fill(0);
@@ -391,7 +412,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
         for (const pin of [PIN.cv, PIN.out, PIN.gnd]) islands.union(t[PIN.vcc], t[pin]);
         if (!latch[c.id]) islands.union(t[PIN.dis], t[PIN.gnd]);
       }
-      if (isDiode(c) && modes[c.id] !== "off") islands.union(t[0], t[1]);
+      if (SWITCHING[c.kind]) for (const [p, q] of handler(c).joins(t, modes[c.id])) islands.union(p, q);
     }
     for (const node of driveNodes) islands.union(node, reference);
     const tied = new Set([islands.find(reference)]);
@@ -415,6 +436,19 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
     }
     const addRhs = (node: number, value: number) => {
       if (col(node) >= 0) rhs[col(node)] += value;
+    };
+    const addA = (row: number, node: number, value: number) => {
+      if (col(row) >= 0 && col(node) >= 0) A[col(row)][col(node)] += value;
+    };
+    const stamp: Stamp = {
+      g: stampConductance,
+      i: addRhs,
+      vccs: (from, to, cp, cn, gm) => {
+        addA(from, cp, gm);
+        addA(from, cn, -gm);
+        addA(to, cp, -gm);
+        addA(to, cn, gm);
+      },
     };
     for (const c of circuit.components) {
       const [a, b] = terminals.get(c.id)!;
@@ -444,20 +478,8 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
         if (!latch[c.id]) stampConductance(t[PIN.dis], t[PIN.gnd], 1 / TIMER_DISCHARGE_RESISTANCE);
         continue;
       }
-      if (isDiode(c)) {
-        // مار: i(A→K) = g (u − Vf). زينر: i(K→A) = g (−u − Vz). محصور: لا شيء.
-        const g = 1 / DIODE_ON_RESISTANCE;
-        if (modes[c.id] === "on") {
-          const vf = threshold(c);
-          stampConductance(a, b, g);
-          addRhs(a, g * vf);
-          addRhs(b, -g * vf);
-        } else if (modes[c.id] === "breakdown") {
-          const vz = c.props.zenerVoltage as number;
-          stampConductance(a, b, g);
-          addRhs(a, -g * vz);
-          addRhs(b, g * vz);
-        }
+      if (SWITCHING[c.kind]) {
+        handler(c).stamp(c, terminals.get(c.id)!, modes[c.id], stamp);
         continue;
       }
       const r = rOf(c);
@@ -509,35 +531,26 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
       floating: { trig: floating(c, PIN.trig), thr: floating(c, PIN.thr), rst: floating(c, PIN.rst) },
     };
   };
-  // ---------- حالات الثنائيات: نحل، نتحقق من كل ثنائي، ونقلب أكثرها تناقضًا ----------
-  // مار وتياره سالب ⇒ محصور. محصور وتوتره فوق العتبة ⇒ مار، أو تحت −Vz (زينر) ⇒ منطقة زينر.
-  // نقلب ثنائيًا واحدًا في كل مرة: قلب الكل معًا قد يدور بلا نهاية في الدارات ذات الثنائيات المتعددة.
-  let diodesSettled = true;
+  // ---------- حالات العناصر غير الخطية: نحل، يتحقق كل عنصر من حالته، ونقلب أكثرها تناقضًا ----------
+  // نقلب عنصرًا واحدًا في كل مرة: قلب الكل معًا قد يدور بلا نهاية في الدارات ذات العناصر المتعددة.
+  let switchingSettled = true;
   const solveAll = (latch: Record<string, boolean>): number[] | null => {
-    for (let i = 0; i < 4 * diodes.length + 10; i++) {
+    for (let i = 0; i < 4 * switching.length + 10; i++) {
       const sol = solveWith(latch);
       if (!sol) return null;
       const V = voltsOf(sol);
-      let worst: { id: string; mode: DiodeMode; by: number } | null = null;
-      for (const c of diodes) {
-        const [a, b] = terminals.get(c.id)!;
-        const u = V(a) - V(b);
-        const vz = c.kind === "zener" ? (c.props.zenerVoltage as number) : Infinity;
-        let want: DiodeMode = modes[c.id];
-        let by = 0;
-        if (modes[c.id] === "on" && u < threshold(c) - DIODE_TOLERANCE) [want, by] = ["off", threshold(c) - u];
-        else if (modes[c.id] === "breakdown" && -u < vz - DIODE_TOLERANCE) [want, by] = ["off", vz + u];
-        else if (modes[c.id] === "off" && u > threshold(c) + DIODE_TOLERANCE) [want, by] = ["on", u - threshold(c)];
-        else if (modes[c.id] === "off" && -u > vz + DIODE_TOLERANCE) [want, by] = ["breakdown", -u - vz];
-        if (want !== modes[c.id] && (!worst || by > worst.by)) worst = { id: c.id, mode: want, by };
+      let worst: { id: string; mode: SwitchingMode; by: number } | null = null;
+      for (const c of switching) {
+        const want = handler(c).next(c, terminals.get(c.id)!, modes[c.id], V);
+        if (want && (!worst || want.by > worst.by)) worst = { id: c.id, ...want };
       }
       if (!worst) {
-        diodesSettled = true;
+        switchingSettled = true;
         return sol;
       }
       modes[worst.id] = worst.mode;
     }
-    diodesSettled = false;
+    switchingSettled = false;
     return solveWith(latch);
   };
 
@@ -554,11 +567,11 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
       x = solveAll(latch);
     }
   }
-  if (x && !diodesSettled) {
+  if (x && !switchingSettled) {
     warnings.push({
       code: "diode-unstable",
-      message: "تعذر تحديد حالة الثنائيات (مار أو محصور) بشكل متسق. القيم المعروضة تقريبية.",
-      componentIds: diodes.map((c) => c.id),
+      message: "تعذر تحديد حالة الثنائيات أو الترانزستورات (مار أو محصور) بشكل متسق. القيم المعروضة تقريبية.",
+      componentIds: switching.map((c) => c.id),
     });
   }
   if (x && !settled) {
@@ -583,8 +596,14 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
 
   // ---------- النتائج ----------
   const components: Record<string, ComponentResult> = {};
-  const state: DcState = { capVoltage: {}, indCurrent: {}, latch: { ...latch }, diodes: { ...modes } };
+  const state: DcState = { capVoltage: {}, indCurrent: {}, latch: { ...latch }, modes: { ...modes } };
   for (const c of circuit.components) {
+    if (SWITCHING[c.kind]) {
+      const r = handler(c).result(c, terminals.get(c.id)!, modes[c.id], V);
+      components[c.id] = r.result;
+      warnings.push(...r.warnings);
+      continue;
+    }
     if (c.kind === "timer555") {
       components[c.id] = timerResult(c, terminals.get(c.id)!, V, latch[c.id]);
       // الحالة المعروضة هي التي حُلّت بها الدارة، حتى لو لم يستقر القلاب.
@@ -607,9 +626,6 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
       current = ((c.props.capacitance as number) / transient!.dt) * (voltage - (transient!.state.capVoltage[c.id] ?? 0));
     } else if (reactive(c)) {
       current = (transient!.state.indCurrent[c.id] ?? 0) + (transient!.dt / (c.props.inductance as number)) * voltage;
-    } else if (isDiode(c)) {
-      if (modes[c.id] === "on") current = (voltage - threshold(c)) / DIODE_ON_RESISTANCE;
-      if (modes[c.id] === "breakdown") current = -(-voltage - (c.props.zenerVoltage as number)) / DIODE_ON_RESISTANCE;
     } else {
       const r = rOf(c);
       if (r !== null) current = voltage / r;
@@ -628,27 +644,6 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
         warnings.push({
           code: "lamp-overload",
           message: `المصباح ${c.label} يستقبل ${formatSI(result.power, "W")}، أكثر من استطاعته الاسمية ${formatSI(rated, "W")}. في الواقع قد يحترق.`,
-          componentIds: [c.id],
-        });
-      }
-    }
-    if (isDiode(c)) {
-      // ثنائي «مار» في فرع معزول لا يمر فيه تيار: نعرضه محصورًا، فالحالتان متكافئتان هنا.
-      result.diode = { mode: current === 0 ? "off" : modes[c.id] };
-      if (c.kind === "led") {
-        const rated = c.props.ratedCurrent as number;
-        result.brightness = Math.max(0, current / rated);
-        if (current > rated * 1.1) {
-          warnings.push({
-            code: "led-overload",
-            message: `الثنائي الضوئي ${c.label} يمر فيه ${formatSI(current, "A")}، أكثر من شدته الاسمية ${formatSI(rated, "A")}. في الواقع يحترق: أضف مقاومة حماية على التسلسل، R = (E − Vf) / I.`,
-            componentIds: [c.id],
-          });
-        }
-      } else if (Math.abs(current) > (c.kind === "diode" ? (c.props.maxCurrent as number) : Infinity)) {
-        warnings.push({
-          code: "diode-overload",
-          message: `الثنائي ${c.label} يمر فيه ${formatSI(Math.abs(current), "A")}، أكثر مما يتحمله (${formatSI(c.props.maxCurrent as number, "A")}). في الواقع يحترق: أضف مقاومة تحدّ الشدة.`,
           componentIds: [c.id],
         });
       }

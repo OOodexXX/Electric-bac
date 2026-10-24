@@ -389,6 +389,7 @@ export const CATALOG = {
   }),
   npn: def({
     label: "ترانزستور NPN",
+    simulation: "dc",
     french: "Transistor NPN",
     category: "electronics",
     prefix: "T",
@@ -398,10 +399,17 @@ export const CATALOG = {
       { name: "E", x: 1, y: 2 },
     ],
     box: { x: -40, y: -40, w: 72, h: 80 },
-    props: [],
+    props: [
+      { key: "beta", label: "معامل التضخيم β", type: "number", unit: "", default: 100, min: 1 },
+      { key: "vbe", label: "VBE", type: "number", unit: "V", default: 0.7, min: 0 },
+      { key: "vceSat", label: "VCE في الإشباع", type: "number", unit: "V", default: 0.2, min: 0 },
+      { key: "maxCurrent", label: "أقصى IC", type: "number", unit: "A", default: 0.6, min: 0 },
+    ],
+    mainProp: "beta",
   }),
   nmos: def({
     label: "ترانزستور MOSFET (N)",
+    simulation: "dc",
     french: "MOSFET canal N",
     category: "electronics",
     prefix: "T",
@@ -411,7 +419,11 @@ export const CATALOG = {
       { name: "S", x: 1, y: 2 },
     ],
     box: { x: -40, y: -40, w: 72, h: 80 },
-    props: [],
+    props: [
+      { key: "vth", label: "عتبة VGS", type: "number", unit: "V", default: 2, min: 0 },
+      { key: "rdsOn", label: "RDS في التوصيل", type: "number", unit: "Ω", default: 0.1, min: 0.001 },
+      { key: "maxCurrent", label: "أقصى ID", type: "number", unit: "A", default: 10, min: 0 },
+    ],
   }),
   thyristor: def({
     label: "ثايرستور",
@@ -547,6 +559,7 @@ export const CATALOG = {
   }),
   relay: def({
     label: "مرحل",
+    simulation: "dc",
     french: "Relais",
     category: "basics",
     prefix: "KA",
@@ -557,7 +570,10 @@ export const CATALOG = {
       { name: "14", x: 3, y: 1 },
     ],
     box: { x: -60, y: -32, w: 120, h: 64 },
-    props: [],
+    props: [
+      { key: "ratedVoltage", label: "توتر الوشيعة الاسمي", type: "number", unit: "V", default: 12, min: 0 },
+      { key: "coilResistance", label: "مقاومة الوشيعة", type: "number", unit: "Ω", default: 400, min: 1 },
+    ],
   }),
   triac: def({
     label: "ترياك",
@@ -588,6 +604,7 @@ export const CATALOG = {
   }),
   darlington: def({
     label: "تركيب دارلنغتون",
+    simulation: "dc",
     french: "Montage Darlington",
     category: "electronics",
     prefix: "T",
@@ -597,7 +614,13 @@ export const CATALOG = {
       { name: "E", x: 1, y: 2 },
     ],
     box: { x: -40, y: -40, w: 72, h: 80 },
-    props: [],
+    props: [
+      { key: "beta1", label: "β1", type: "number", unit: "", default: 100, min: 1 },
+      { key: "beta2", label: "β2", type: "number", unit: "", default: 100, min: 1 },
+      { key: "vbe", label: "VBE لكل ترانزستور", type: "number", unit: "V", default: 0.7, min: 0 },
+      { key: "vceSat", label: "VCE في الإشباع", type: "number", unit: "V", default: 0.9, min: 0 },
+      { key: "maxCurrent", label: "أقصى IC", type: "number", unit: "A", default: 5, min: 0 },
+    ],
   }),
   inductive_sensor: def({
     label: "ملتقط جوار حثي",

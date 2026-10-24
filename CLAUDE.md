@@ -15,7 +15,7 @@ Reference docs:
 
 ## Where we left off (update this section at the end of every task)
 
-Last updated 2026-10-24 (after diodes/transistors stage 1: diodes in the engine). Everything below is committed on `main`.
+Last updated 2026-10-24 (after diodes/transistors stage 2: transistors and relay in the engine). Everything below is committed on `main`.
 
 - **Done:**
   - Site skeleton and navigation.
@@ -25,10 +25,9 @@ Last updated 2026-10-24 (after diodes/transistors stage 1: diodes in the engine)
   - Mixed logic + electrical circuits: the engine bridge (`mixed.ts`, tested) runs in the lab. Logic is 5 V only and logic elements have no supply pins. In the browser, a mixed circuit's simulated time runs at about 80 % of real time (≈ 0.5 ms per step against a 1 ms budget), so values stay correct but the clock looks slower.
   - 19 circuit templates linked to lessons, in a «المؤجلات و NE555» category: RC charge/discharge (session 12), NE555 astable (5, 6) and monostable (5, 14), and the counting timer «مؤجلة بالعد» (13, a mixed circuit).
   - Real 404s for unknown curriculum URLs.
-  - Diodes, LED and Zener in the DC engine (stage 1 of 3, tested in `diodes.test.ts`). They can already be placed in the lab, but the lab doesn't draw LED glow or diode state yet (stage 3).
+  - Diodes, LED, Zener, NPN, Darlington, N-MOSFET and the relay in the DC engine (stages 1–2 of 3, tested in `diodes.test.ts` and `transistors.test.ts`). They can already be placed in the lab, and their values show in the properties panel, but the lab doesn't draw LED glow or element state yet (stage 3).
 - **In progress: diodes and transistors**, plan approved by the owner in three stages (default threshold 0.7 V; the owner may ask for 0.6 V):
-  - Stage 2 (next): transistors NPN (β, VBE 0.7 V, VCEsat 0.2 V; blocked / linear / saturated), Darlington (β1·β2, VBE 1.4 V) and N-MOSFET (Vth, RDSon), plus the relay (coil current closes a contact). Tests cover the saturation condition IB > IC / β and IC = β·IB.
-  - Stage 3: in the lab, draw LED glow, diode and transistor state, IB/IC/VCE and an ideal-model note. Draft templates: LED with a protection resistor, a transistor switch (session 64), Darlington (67), MOSFET (66), and a power interface (logic output → transistor → relay → lamp).
+  - Stage 3 (next): in the lab, draw LED glow, diode and transistor state, IB/IC/VCE and an ideal-model note. Draft templates: LED with a protection resistor, a transistor switch (session 64), Darlington (67), MOSFET (66), and a power interface (logic output → transistor → relay → lamp).
   - Out of scope: AC (rectifiers, transformer, thyristor, triac, class B), op-amps.
 - **Waiting on the owner:**
   - Review the template explanations (all `draft`, including the three NE555 templates) and the French terms in `draft-data.ts`.
@@ -68,14 +67,22 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
   - `simulate.ts`: the DC engine (MNA). Every grid point is a node. Wires, closed switches, ammeters and the wattmeter current coil are tiny resistances (`CONDUCTOR_RESISTANCE`), so every wire gets a current; the display treats them as ideal (0 V, 0 W). Isolated parts are tied to the reference at a single point (no leakage), so open circuits give exactly 0 A. Shorts across a source are refused. Shorted components and overloaded lamps produce warnings. Elements whose `simulation` isn't `"dc"` are rejected by name. Tests compare against hand calculations and Kirchhoff's current law.
   - Capacitor and inductor: `simulate(circuit, { state, dt })` does one backward-Euler step. The capacitor is a conductance C/dt with a current source; the inductor is dt/L with a current source. `DcState` carries capacitor voltages and inductor currents between steps. Without the second argument, `simulate` is the steady state (capacitor open, inductor a wire). In the editor, a DC circuit with a capacitor or inductor runs in time like logic circuits. `advanceTo` sub-steps at ≤ 1 ms (capped at 400 steps per tick). The display memo re-solves from the stored state with a negligible dt (1e-7), so it doesn't advance time. `AnalogChart` (in `LogicTimeline.tsx`) plots voltmeters/capacitors (V) and ammeters/inductors (A). In templates, rotate an element before connecting it (`reversed: true`): rotating after connecting moves its wires too, so the polarity doesn't change.
   - NE555 (`timer555`, tested in `timer555.test.ts`): a behavioral model of its internals, with no extra MNA unknowns. The internal divider is 5 kΩ VCC–CV plus 10 kΩ CV–GND. The comparators test TRIG < CV/2 and THR > CV. OUT connects through 1 Ω to VCC (Q = 1) or to GND (Q = 0). DIS connects through 1 Ω to GND when Q = 0. RST < 0.7 V resets. Priority is RST > TRIG > THR. Floating TRIG/THR/RST are treated as inactive, with a warning. The flip-flop state lives in `DcState.latch`; it is missing at power-on, which means Q = 0. `simulate` solves, re-evaluates the comparators and re-solves until the flip-flop is stable (8 tries). Without `transient`, an astable never settles, so it warns `timer-unstable`. `stepTransient(circuit, state, dt)` bisects for the instant the flip-flop flips, steps to just before it, then crosses it with a tiny step. The step that flips is solved entirely in the new state, so stepping past the flip would start discharging too early. Pin indices come from the catalog (`PIN`), so don't reorder the 555 terminals without checking `simulate.ts`.
-  - Diodes (`diode`, `led`, `zener`, tested in `diodes.test.ts`) use an ideal piecewise-linear model with modes (`DiodeMode`):
-    - The three modes:
-      - **on:** the threshold voltage (`threshold` prop) plus 1 mΩ (Norton stamp).
+  - Nonlinear elements live in `switching.ts` (tested in `diodes.test.ts` and `transistors.test.ts`). They use ideal piecewise-linear models with modes. Each kind has a `Handler` in `SWITCHING` with `initial`, `stamp`, `joins` (island unions), `next` (the mode to switch to, plus how badly the current mode is violated) and `result`. To add a nonlinear element, add a handler there rather than special-casing `simulate.ts`.
+    - Diode / LED / Zener:
+      - **on:** the `threshold` voltage plus 1 mΩ (`ON_RESISTANCE`).
       - **off:** open.
       - **breakdown (Zener only):** Vz in reverse.
-    - `solveAll` solves, then flips the single most violating diode and repeats. Flipping one at a time avoids cycles. The 555 latch loop calls `solveAll`. Not settling warns `diode-unstable`.
-    - Modes carry over in `DcState.diodes` as the next guess. An "on" diode with zero current (isolated branch) is reported as off.
-    - LED brightness = I / `ratedCurrent`; over 110 % warns `led-overload`. A diode over `maxCurrent` warns `diode-overload`.
+      - LED brightness = I / `ratedCurrent`; over 110 % warns `led-overload`. A diode over `maxCurrent` warns `diode-overload`. An "on" diode with zero current (isolated branch) is reported as off.
+    - NPN / Darlington (B, C, E), with Darlington using β = β1·β2 and VBE = 2·vbe:
+      - **off:** open.
+      - **active:** VBE source plus IC = β·IB as a VCCS (`Stamp.vccs`, a non-symmetric matrix).
+      - **saturated:** VBE plus a VCEsat source.
+      - Switching between them: active → saturated when VCE < VCEsat; saturated → active when IC > β·IB.
+    - N-MOSFET (G, D, S): on (RDSon) when VGS > Vth. The gate draws no current.
+    - Relay: the coil is a resistor. The contact (13–14) closes at ≥ 75 % of the rated coil current and opens below 25 %. That hysteresis is real memory, carried in `DcState.modes`; for every other element the carried mode is only a first guess.
+    - `solveAll` solves, then flips the single most violating element and repeats. Flipping one at a time avoids cycles. The 555 latch loop calls `solveAll`. Not settling warns `diode-unstable`.
+    - A floating base or gate warns `control-floating`.
+    - Tests: a hand-calculated result can differ by about 1 µA because every wire has 1e-4 Ω, so use 5 digits, not 6.
   - NE555 in the editor: `isDynamic` (capacitor, inductor, timer555) makes a DC circuit run in time, and `advanceTo` steps with `stepTransient`. `AnalogChart` plots each timer's OUT as «U1 OUT». `TimerInternals.tsx` shows the comparators (with the compared voltages, from `TimerInternals.voltages`), RST, Q, OUT and DIS in the right-hand aside while running. When a 555 is present, the status bar appends `TIMER_NOTE` (the ideal assumptions). Chart samples are taken once per 50 ms tick, so fast edges look slanted. A quick push-button click can start and end between two ticks, so `release` keeps the button pressed (`pendingRelease`) until simulated time has advanced past the press (`pressedAt`). Otherwise a short press would never trigger the monostable.
   - NE555 templates (`timerSkeleton` in `templates/index.ts`): the 555 sits at (26, 9), rails are y = 1 / 19, there is 10 nF on CV and a 12 V / 1.2 W lamp on OUT (100 mA, under the 555's 200 mA). Some wires cross without connecting (RST over OUT, the TRIG/THR node over DIS), which the layout can't avoid. `templates.test.ts` checks frequency, tH/tL, the 4–8 V swing, the monostable pulse (1.1 RC) and that holding the button keeps OUT high.
   - `counting-timer-ne555` (session 13) doesn't use `timerSkeleton`. It has a 555 at 5 V driving `counter4`. An AND gate detects N = 5 (Q0 · Q2) and lights FIN. A reversed NOT gate drives RST, which stops the clock, so N holds at 5. RAZ (the counter's R) restarts. Its tests run 8–14 simulated seconds, so they carry a 30 s timeout.

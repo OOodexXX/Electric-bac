@@ -248,7 +248,7 @@ describe("simulate: switches and special cases", () => {
 
   it("refuses elements the engine does not compute yet", () => {
     const { b } = singleLoop();
-    b.add("npn", 10, 10);
+    b.add("opamp", 10, 10);
     const res = simulate(b.circuit);
     expect(!res.ok && res.errors[0].code).toBe("unsupported");
   });
