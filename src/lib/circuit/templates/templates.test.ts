@@ -3,7 +3,7 @@ import { DRAFT_LESSONS } from "../../curriculum/draft-data";
 import { EMPTY_LOGIC_STATE, simulateLogic, type LogicOk, type LogicState } from "../logic";
 import { setProp, type Circuit } from "../model";
 import { runCircuit } from "../run";
-import { simulate, type SimulationOk } from "../simulate";
+import { EMPTY_DC_STATE, simulate, type DcState, type SimulationOk } from "../simulate";
 import { parseCircuit, serializeCircuit } from "../storage";
 import { getTemplate, TEMPLATES, templatesForLesson } from "./index";
 
@@ -148,5 +148,30 @@ describe("templates behave as their explanation says", () => {
     expect(q()).toBe("1000");
     tl.until(7.5);
     expect(q()).toBe("1111");
+  });
+});
+
+describe("rc-charge-discharge", () => {
+  it("charges to ~63 % of 12 V after τ = R1·C, then discharges to ~37 % after R2·C", () => {
+    let c = circuitOf("rc-charge-discharge");
+    const step = (circuit: Circuit, seconds: number, start: DcState) => {
+      let state = start;
+      let last: SimulationOk | null = null;
+      for (let t = 0; t < seconds - 1e-9; t += 1e-3) {
+        last = simulate(circuit, { state, dt: 1e-3 }) as SimulationOk;
+        state = last.state;
+      }
+      return last!;
+    };
+    c = setProp(c, idOf(c, "K1"), "closed", true);
+    const charged = step(c, 2.2, EMPTY_DC_STATE);
+    const u = Math.abs(charged.components[idOf(c, "C")].voltage);
+    expect(u).toBeCloseTo(12 * (1 - Math.exp(-1)), 1);
+    expect(Math.abs(charged.components[idOf(c, "V1")].reading!.value)).toBeCloseTo(u, 3);
+    expect(charged.components[idOf(c, "A1")].reading!.value).toBeGreaterThan(0); // الأمبيرمتر في الاتجاه الصحيح
+
+    c = setProp(setProp(c, idOf(c, "K1"), "closed", false), idOf(c, "K2"), "closed", true);
+    const discharged = step(c, 4700 * 220e-6, charged.state);
+    expect(Math.abs(discharged.components[idOf(c, "C")].voltage)).toBeCloseTo(u * Math.exp(-1), 1);
   });
 });

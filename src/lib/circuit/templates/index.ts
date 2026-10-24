@@ -237,6 +237,44 @@ export const TEMPLATES: CircuitTemplate[] = [
     }),
   }),
   T({
+    slug: "rc-charge-discharge",
+    title: "شحن المكثفة وتفريغها (الخلية RC)",
+    category: "sequential-logic",
+    summary: "أغلق K1 لتشحن المكثفة عبر R1، ثم افتحه وأغلق K2 لتفرغها عبر R2. راقب المنحنيات أسفل اللوحة.",
+    explanation: [
+      "عند الشحن لا يقفز توتر المكثفة فورًا: يرتفع تدريجيًا نحو توتر المولد، والشدة تبدأ كبيرة (E / R1) ثم تتناقص نحو الصفر. لاحظ تباطؤ الإلكترونات.",
+      "ثابت الزمن τ = R × C: بعد τ يبلغ التوتر حوالي 63 % من E، وبعد 5τ تعتبر المكثفة مشحونة. هنا τ = 10 kΩ × 220 µF = 2.2 s.",
+      "عند التفريغ عبر R2 يتناقص التوتر، فيبقى حوالي 37 % منه بعد τ = R2 × C. هذا هو مبدأ المؤجلة بالخلية RC: الزمن يتحدد بقيمتي R و C.",
+    ],
+    tryThis: [
+      "قِس من المنحنى الزمن الذي يبلغ فيه التوتر 63 % من 12 V وقارنه بـ R1 × C.",
+      "ضاعف R1: ماذا يحدث لمدة الشحن؟",
+      "أبطئ الزمن أو أوقفه مؤقتًا لقراءة القيم بدقة.",
+    ],
+    lessonSlugs: ["timer-rc"],
+    circuit: buildCircuit((b) => {
+      b.add("dc_source", 18, 6, { vertical: true, props: { voltage: 12 } });
+      b.add("switch", 24, 2, { label: "K1" });
+      b.add("resistor", 30, 2, { label: "R1", props: { resistance: 10000 } });
+      b.add("capacitor", 34, 6, { vertical: true, label: "C", props: { capacitance: 220e-6 } });
+      b.wire([18, 4], [18, 2], [22, 2]);
+      b.wire([26, 2], [28, 2]);
+      b.wire([32, 2], [34, 2], [34, 4]);
+      // الأمبيرمتر يُدار قبل توصيله حتى يدخل التيار من طرفه الأول (قراءة موجبة)، ثم يُرسم السلك السفلي حوله.
+      b.add("ammeter", 26, 10, { label: "A1", reversed: true });
+      b.wire([34, 8], [34, 10], [28, 10]);
+      b.wire([24, 10], [18, 10], [18, 8]);
+      b.add("switch", 38, 2, { label: "K2" });
+      b.add("resistor", 42, 6, { vertical: true, label: "R2", props: { resistance: 4700 } });
+      b.wire([34, 2], [36, 2]);
+      b.wire([40, 2], [42, 2], [42, 4]);
+      b.wire([42, 8], [42, 10], [34, 10]);
+      b.add("voltmeter", 38, 7, { vertical: true, label: "V1" });
+      b.wire([34, 4], [38, 4], [38, 5]);
+      b.wire([38, 9], [38, 10]);
+    }),
+  }),
+  T({
     slug: "register-d-flipflops",
     title: "سجل إزاحة بأربعة قلابات D",
     category: "sequential-logic",

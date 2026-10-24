@@ -21,11 +21,21 @@ import {
   type LogicValue,
 } from "@/lib/circuit/logic";
 import { runCircuit } from "@/lib/circuit/run";
-import type { ComponentResult, Issue } from "@/lib/circuit/simulate";
+import { EMPTY_DC_STATE, simulate, type ComponentResult, type DcState, type Issue } from "@/lib/circuit/simulate";
 import { parseCircuit, serializeCircuit, STORAGE_KEY } from "@/lib/circuit/storage";
 import { formatSI } from "@/lib/circuit/units";
 import { FlowControls, FlowLayer, maxCurrent, TARGET_SPEED, type FlowMode } from "./CurrentFlow";
-import { appendSample, LogicControls, TimingDiagram, timelineSignals, type Sample } from "./LogicTimeline";
+import {
+  AnalogChart,
+  analogSignals,
+  appendAnalogSample,
+  appendSample,
+  LogicControls,
+  TimingDiagram,
+  timelineSignals,
+  type AnalogSample,
+  type Sample,
+} from "./LogicTimeline";
 import { getTemplate } from "@/lib/circuit/templates";
 import { Palette } from "./Palette";
 import { TemplateInfo, type LessonLink } from "./TemplateInfo";
@@ -140,14 +150,32 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   const [paused, setPaused] = useState(false);
   const [timeScale, setTimeScale] = useState(1);
   const [samples, setSamples] = useState<Sample[]>([]);
+  // دارات المكثفة والوشيعة: الزمن يجري أيضًا، والحالة (توتر المكثفات وتيار الوشائع) تُمرَّر بين الخطوات.
+  const [dcState, setDcState] = useState<DcState>(EMPTY_DC_STATE);
+  const [analogSamples, setAnalogSamples] = useState<AnalogSample[]>([]);
+  const hasReactive = useMemo(() => live.components.some((c) => c.kind === "capacitor" || c.kind === "inductor"), [live]);
   const run = useMemo(
-    () => (running ? runCircuit(live, logicState, simTime) : null),
-    [running, live, logicState, simTime],
+    // للعرض فقط: خطوة متناهية الصغر من الحالة الحالية، فلا يتقدم الزمن هنا (المؤقت هو من يتقدم).
+    () => (running ? runCircuit(live, logicState, simTime, hasReactive ? { state: dcState, dt: 1e-7 } : undefined) : null),
+    [running, live, logicState, simTime, hasReactive, dcState],
   );
   const result = run?.result ?? null;
   const dc = run?.engine === "dc" && run.result.ok ? run.result : null;
   const logic = run?.engine === "logic" && run.result.ok ? run.result : null;
   const isLogic = run?.engine === "logic";
+  const isTransient = run?.engine === "dc" && hasReactive;
+  const analog = useMemo(() => analogSignals(live), [live]);
+  const analogWindow = 10;
+
+  // تسجيل التوترات والشدات للمنحنيات.
+  useEffect(() => {
+    if (!dc || !isTransient) return;
+    const values = Object.fromEntries(
+      analog.map((s) => [s.id, s.unit === "V" ? (dc.components[s.id]?.voltage ?? 0) : (dc.components[s.id]?.current ?? 0)]),
+    );
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- عينة جديدة بعد كل خطوة زمنية
+    setAnalogSamples((h) => appendAnalogSample(h, { t: simTime, values }, analogWindow));
+  }, [dc, isTransient, analog, simTime]);
 
   useEffect(() => {
     if (!logic) return;
@@ -168,12 +196,27 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   }, [logic, signals, simTime, timeWindow]);
 
   // مرور الزمن: نتقدم بخطوات صغيرة (ربع دورة لأسرع ساعة) حتى لا تفوتنا أي جبهة.
-  const latest = useRef({ live, logicState, simTime });
+  const latest = useRef({ live, logicState, simTime, dcState });
   useEffect(() => {
-    latest.current = { live, logicState, simTime };
+    latest.current = { live, logicState, simTime, dcState };
   });
   const advanceTo = useCallback((target: number) => {
-    const { live: c, logicState: start, simTime: from } = latest.current;
+    const { live: c, logicState: start, simTime: from, dcState: dcStart } = latest.current;
+    if (c.components.some((x) => x.kind === "capacitor" || x.kind === "inductor")) {
+      // خطوات من 1 ms على الأكثر (أويلر العكسية)، حتى 400 خطوة لكل نبضة مؤقت.
+      const n = Math.min(400, Math.max(1, Math.ceil((target - from) / 1e-3)));
+      const dt = (target - from) / n;
+      let state = dcStart;
+      for (let i = 0; i < n; i++) {
+        const r = simulate(c, { state, dt });
+        if (!r.ok) break;
+        state = r.state;
+      }
+      latest.current = { ...latest.current, dcState: state, simTime: target };
+      setDcState(state);
+      setSimTime(target);
+      return;
+    }
     const f = clockFrequencies(c);
     const step = f.length ? 1 / (4 * Math.max(...f)) : target - from;
     let t = from;
@@ -190,11 +233,11 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   }, []);
 
   useEffect(() => {
-    if (!running || !isLogic || paused) return;
+    if (!running || !(isLogic || isTransient) || paused) return;
     const TICK = 0.05;
     const id = window.setInterval(() => advanceTo(latest.current.simTime + TICK * timeScale), TICK * 1000);
     return () => window.clearInterval(id);
-  }, [running, isLogic, paused, timeScale, advanceTo]);
+  }, [running, isLogic, isTransient, paused, timeScale, advanceTo]);
 
   const flagged = useMemo(() => {
     if (!result) return new Set<string>();
@@ -425,6 +468,8 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     setLogicState(EMPTY_LOGIC_STATE);
     setSimTime(0);
     setSamples([]);
+    setDcState(EMPTY_DC_STATE);
+    setAnalogSamples([]);
     setPaused(false);
   };
 
@@ -602,12 +647,14 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
               note={run.engine === "logic" ? LOGIC_NOTE : DC_NOTE}
             />
           )}
-          {isLogic && (
+          {(isLogic || isTransient) && (
             <LogicControls
               time={simTime}
               paused={paused}
               setPaused={setPaused}
-              canStep={freqs.length > 0}
+              canStep={isLogic && freqs.length > 0}
+              showLegend={isLogic}
+              side={isTransient ? "left" : "right"}
               onStep={() => {
                 setPaused(true);
                 const edge = nextClockEdge(live, simTime);
@@ -638,6 +685,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
           )}
         </div>
         {isLogic && <TimingDiagram signals={signals} history={samples} now={simTime} window={timeWindow} />}
+        {isTransient && <AnalogChart signals={analog} history={analogSamples} now={simTime} window={analogWindow} />}
       </section>
 
       <aside className="order-2 border-line bg-white p-3 lg:order-none lg:border-s">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ComponentKind } from "./catalog";
 import { addComponent, addWire, emptyCircuit, rotateComponent, setProp, terminalPoints, type Circuit, type Point } from "./model";
-import { CONDUCTOR_RESISTANCE, simulate, solveLinear, type SimulationOk } from "./simulate";
+import { CONDUCTOR_RESISTANCE, EMPTY_DC_STATE, simulate, solveLinear, type DcState, type SimulationOk } from "./simulate";
 
 // أداة صغيرة لبناء الدارات في الاختبارات.
 function build() {
@@ -248,7 +248,7 @@ describe("simulate: switches and special cases", () => {
 
   it("refuses elements the engine does not compute yet", () => {
     const { b } = singleLoop();
-    b.add("capacitor", 10, 10);
+    b.add("diode", 10, 10);
     const res = simulate(b.circuit);
     expect(!res.ok && res.errors[0].code).toBe("unsupported");
   });
@@ -298,5 +298,63 @@ describe("simulate: switches and special cases", () => {
 
   it("keeps wire resistance negligible", () => {
     expect(CONDUCTOR_RESISTANCE).toBeLessThan(1e-3);
+  });
+});
+
+// ---------- المكثفة والوشيعة مع الزمن ----------
+
+// يتقدم بالزمن خطوة dt حتى t ويُرجع آخر نتيجة.
+function stepUntil(circuit: Circuit, t: number, dt = 1e-3, start: DcState = EMPTY_DC_STATE) {
+  let state = start;
+  let last: SimulationOk | null = null;
+  for (let time = 0; time < t - 1e-12; time += dt) {
+    last = ok(simulate(circuit, { state, dt }));
+    state = last.state;
+  }
+  return last!;
+}
+
+// مولد 12 V، مقاومة R، وعنصر تخزيني عمودي على السلك الأيمن (طرفاه (2,1) و (2,5)).
+function rcLoop(kind: "capacitor" | "inductor", resistance: number, value: Record<string, number>) {
+  const { b, r } = singleLoop(resistance);
+  const x = b.add(kind, 2, 3, value, true);
+  return { b, r, x };
+}
+
+describe("simulate: capacitor and inductor over time", () => {
+  it("charges a capacitor: u(τ) ≈ 63 % of E, starting current E/R", () => {
+    const { b, x } = rcLoop("capacitor", 1000, { capacitance: 1e-3 }); // τ = RC = 1 s
+    const first = ok(simulate(b.circuit, { state: EMPTY_DC_STATE, dt: 1e-3 }));
+    expect(Math.abs(first.components[x].current)).toBeCloseTo(0.012, 4);
+    const r = stepUntil(b.circuit, 1);
+    expect(Math.abs(r.components[x].voltage)).toBeCloseTo(12 * (1 - Math.exp(-1)), 1);
+    const later = stepUntil(b.circuit, 5);
+    expect(Math.abs(later.components[x].voltage)).toBeCloseTo(12, 0); // مشحونة تقريبًا بعد 5τ
+    expect(r.components[x].reading?.text.startsWith("u = ")).toBe(true);
+  });
+
+  it("discharges a capacitor through a resistor: u(τ) ≈ 37 % of the start", () => {
+    const b = build();
+    b.add("resistor", 0, 0, { resistance: 1000 }); // (-2,0) (2,0)
+    const c = b.add("capacitor", 0, 4, { capacitance: 1e-3 }); // (-2,4) (2,4)
+    b.wire({ x: -2, y: 0 }, { x: -2, y: 4 });
+    b.wire({ x: 2, y: 0 }, { x: 2, y: 4 });
+    const r = stepUntil(b.circuit, 1, 1e-3, { capVoltage: { [c]: 12 }, indCurrent: {} });
+    expect(Math.abs(r.components[c].voltage)).toBeCloseTo(12 * Math.exp(-1), 1);
+  });
+
+  it("treats a capacitor as open and an inductor as a wire in steady state", () => {
+    const cap = rcLoop("capacitor", 1000, { capacitance: 1e-3 });
+    const sc = ok(simulate(cap.b.circuit));
+    expect(sc.components[cap.r].current).toBe(0);
+    expect(Math.abs(sc.components[cap.x].voltage)).toBeCloseTo(12, 3);
+    const ind = rcLoop("inductor", 100, { inductance: 1 });
+    expect(Math.abs(ok(simulate(ind.b.circuit)).components[ind.r].current)).toBeCloseTo(0.12, 4);
+  });
+
+  it("builds up current in an inductor: i(τ) ≈ 63 % of E/R", () => {
+    const { b, x } = rcLoop("inductor", 100, { inductance: 1 }); // τ = L/R = 10 ms
+    const r = stepUntil(b.circuit, 0.01, 1e-5);
+    expect(Math.abs(r.components[x].current)).toBeCloseTo(0.12 * (1 - Math.exp(-1)), 3);
   });
 });

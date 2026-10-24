@@ -15,22 +15,22 @@ Reference docs:
 
 ## Where we left off (update this section at the end of every task)
 
-Last updated 2026-10-24. Everything below is committed on `main`.
+Last updated 2026-10-24 (after the RC/RL task). Everything below is committed on `main`.
 
 - **Done:**
   - Site skeleton and navigation.
   - Curriculum: the official 2026/2027 plan, with axis pages and lesson pages that have 10 tabs and no content yet.
-  - Lab: editor with 48 elements; DC engine with electron/current animation; logic engine with clock, flip-flops, counters, registers and a timing diagram.
-  - 15 circuit templates linked to lessons.
+  - Lab: editor with 48 elements; DC engine with electron/current animation; capacitor and inductor over time (RC/RL) with voltage/current curves; logic engine with clock, flip-flops, counters, registers and a timing diagram. The time and flow panels are collapsible.
+  - 16 circuit templates linked to lessons, including RC charge/discharge for session 12.
   - Real 404s for unknown curriculum URLs.
 - **Waiting on the owner:**
   - Review the template explanations (all `draft`) and the French terms in `draft-data.ts`.
   - Prepare lesson content (don't write lesson text unless asked).
   - Answer the open questions on Bac factory videos in `docs/decisions.md` (GRAFCET highlighting, fault scenarios, who makes the videos).
 - **Candidate next tasks.** Propose one, then wait for the owner's choice:
-  1. Capacitor/inductor transients + NE555. This unlocks sessions 5, 6, 12 and 14 and their templates.
+  1. NE555 (sessions 5, 6, 14). Capacitors already work. It needs a mixed model: comparators and a flip-flop driving the discharge transistor and the output. That probably means bridging the DC and logic engines, which currently refuse mixed circuits.
   2. Phase 1 foundation still missing: Firebase project + accounts, exercise bank with grading, student progress/dashboard, admin panel, full home page. The owner must create the Firebase project; give them step-by-step instructions.
-  3. Small UI debt: the logic time panel and the flow panel cover wide circuits (make them collapsible).
+  3. Small UI debt: changing a current's value restarts the CSS dot animation, so dots jump slightly during RC transients.
 - **Dev server:** the owner runs `npm run dev` and tests at http://localhost:3000. Git is installed (`C:\Program Files\Git`). There is no remote and nothing is pushed.
 
 ## Commands
@@ -59,6 +59,7 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
   - `storage.ts`: the circuit is saved in `localStorage` (`kahraba.lab.circuit`) and validated on load.
   - `units.ts`: SI prefix parse/format (`4.7k` ↔ 4700).
   - `simulate.ts`: the DC engine (MNA). Every grid point is a node. Wires, closed switches, ammeters and the wattmeter current coil are tiny resistances (`CONDUCTOR_RESISTANCE`), so every wire gets a current; the display treats them as ideal (0 V, 0 W). Isolated parts are tied to the reference at a single point (no leakage), so open circuits give exactly 0 A. Shorts across a source are refused. Shorted components and overloaded lamps produce warnings. Elements whose `simulation` isn't `"dc"` are rejected by name. Tests compare against hand calculations and Kirchhoff's current law.
+  - Capacitor and inductor: `simulate(circuit, { state, dt })` does one backward-Euler step. The capacitor is a conductance C/dt with a current source; the inductor is dt/L with a current source. `DcState` carries capacitor voltages and inductor currents between steps. Without the second argument, `simulate` is the steady state (capacitor open, inductor a wire). In the editor, a DC circuit with a capacitor or inductor runs in time like logic circuits. `advanceTo` sub-steps at ≤ 1 ms (capped at 400 steps per tick). The display memo re-solves from the stored state with a negligible dt (1e-7), so it doesn't advance time. `AnalogChart` (in `LogicTimeline.tsx`) plots voltmeters/capacitors (V) and ammeters/inductors (A). In templates, rotate an element before connecting it (`reversed: true`): rotating after connecting moves its wires too, so the polarity doesn't change.
   - `logic.ts`: the logic engine. It uses three values (0, 1, `"X"` = unknown or floating) and zero-delay gates, iterated to a fixed point. `simulateLogic(circuit, state, time)` takes `LogicState` = `{ outputs` (gate outputs by output point) `, memory` (per component id: Q, last clock level, counter value, register bits) `}`, so gate-built latches keep their memory. After each settle, edge-triggered elements (D, T, JK, RSH, counter, shift register; rising edge) sample their inputs together and update, then the engine settles again. This repeats until nothing changes, which is what makes ripple counters work. The RS box is level-sensitive. Flip-flops, counters and registers start at 0 (power-on reset assumption); gate-built latches start at X. The clock is a square wave starting at 0, `clockValue(f, t)`. Conflicting outputs on one net are an error. A non-converging loop, S=R=1 and floating inputs are warnings. The sequential behaviour is tested in `sequential.test.ts`.
   - `run.ts`: `runCircuit` picks the engine. Any `planned` element blocks the run, and mixing logic and DC elements is refused (no mixed-signal yet).
   - Placing or moving a component onto a wire removes the wire segment under it (`absorbWiresUnder`). Wires drawn with `addWire` are never absorbed, so students can still draw a deliberate short.

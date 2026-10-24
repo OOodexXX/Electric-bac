@@ -48,12 +48,20 @@ export type ComponentResult = {
   logic?: LogicValue;
 };
 
+// حالة العناصر التخزينية بين خطوتين زمنيتين: توتر كل مكثفة وتيار كل وشيعة.
+export type DcState = { capVoltage: Record<string, number>; indCurrent: Record<string, number> };
+export const EMPTY_DC_STATE: DcState = { capVoltage: {}, indCurrent: {} };
+// المحاكاة مع الزمن: الحالة السابقة وطول الخطوة dt بالثانية.
+export type TransientOptions = { state: DcState; dt: number };
+
 export type SimulationOk = {
   ok: true;
   warnings: Issue[];
   components: Record<string, ComponentResult>;
   // التيار في كل سلك، موجب إذا جرى من a إلى b.
   wires: Record<string, number>;
+  // في المحاكاة مع الزمن: الحالة بعد هذه الخطوة.
+  state: DcState;
   voltageAt: (p: Point) => number;
 };
 
@@ -136,7 +144,15 @@ const clean = (v: number) => (Math.abs(v) < ZERO_CURRENT ? 0 : v);
 // أقل من 1 mV يُعرض صفرًا: هو أثر المقاومة الحسابية الصغيرة للأسلاك، لا توتر حقيقي.
 const cleanVoltage = (v: number) => (Math.abs(v) < 1e-3 ? 0 : v);
 
-export function simulate(circuit: Circuit): SimulationResult {
+// بدون transient: النظام الدائم (المكثفة دارة مفتوحة، الوشيعة سلك).
+// مع transient: خطوة زمنية بطريقة أويلر العكسية (مستقرة دائمًا):
+//   المكثفة: i = C (u − u₀) / dt  ⇐ ناقلية C/dt مع منبع تيار.
+//   الوشيعة: i = i₀ + (dt / L) u  ⇐ ناقلية dt/L مع منبع تيار.
+export function simulate(circuit: Circuit, transient?: TransientOptions): SimulationResult {
+  // الوشيعة في النظام الدائم ناقل مثالي.
+  const conducts = (c: CircuitComponent) => isConductor(c) || (c.kind === "inductor" && !transient);
+  const rOf = (c: CircuitComponent) => (c.kind === "inductor" && !transient ? CONDUCTOR_RESISTANCE : resistanceOf(c));
+  const reactive = (c: CircuitComponent) => !!transient && (c.kind === "capacitor" || c.kind === "inductor");
   const errors: Issue[] = [];
   const warnings: Issue[] = [];
 
@@ -170,7 +186,7 @@ export function simulate(circuit: Circuit): SimulationResult {
   for (const w of circuit.wires) conductive.union(nodeOf(w.a), nodeOf(w.b));
   for (const c of circuit.components) {
     const t = terminals.get(c.id)!;
-    if (isConductor(c)) conductive.union(t[0], t[1]);
+    if (conducts(c)) conductive.union(t[0], t[1]);
   }
   const grounds = circuit.components.filter((c) => c.kind === "ground");
   for (const g of grounds.slice(1)) conductive.union(terminals.get(g.id)![0], terminals.get(grounds[0].id)![0]);
@@ -190,7 +206,7 @@ export function simulate(circuit: Circuit): SimulationResult {
 
   for (const c of circuit.components) {
     if (c.kind === "ground" || c.kind === "dc_source" || c.kind === "switch" || c.kind === "push_button") continue;
-    if (isConductor(c)) continue;
+    if (conducts(c)) continue;
     const t = terminals.get(c.id)!;
     if (t.length >= 2 && t.every((node) => conductive.find(node) === conductive.find(t[0]))) {
       warnings.push({
@@ -233,7 +249,7 @@ export function simulate(circuit: Circuit): SimulationResult {
   for (const w of circuit.wires) islands.union(nodeOf(w.a), nodeOf(w.b));
   for (const c of circuit.components) {
     const t = terminals.get(c.id)!;
-    if (resistanceOf(c) !== null || c.kind === "dc_source") islands.union(t[0], t[1]);
+    if (rOf(c) !== null || c.kind === "dc_source" || reactive(c)) islands.union(t[0], t[1]);
     if (c.kind === "ground") islands.union(t[0], reference);
   }
   const tied = new Set([islands.find(reference)]);
@@ -248,10 +264,29 @@ export function simulate(circuit: Circuit): SimulationResult {
   for (const g of grounds.slice(1)) {
     stampConductance(terminals.get(g.id)![0], reference, 1 / CONDUCTOR_RESISTANCE);
   }
+  const addRhs = (node: number, value: number) => {
+    if (col(node) >= 0) rhs[col(node)] += value;
+  };
   for (const c of circuit.components) {
-    const r = resistanceOf(c);
-    if (r === null) continue;
     const [a, b] = terminals.get(c.id)!;
+    if (reactive(c)) {
+      if (c.kind === "capacitor") {
+        const g = (c.props.capacitance as number) / transient!.dt;
+        const u0 = transient!.state.capVoltage[c.id] ?? 0;
+        stampConductance(a, b, g);
+        addRhs(a, g * u0);
+        addRhs(b, -g * u0);
+      } else {
+        const g = transient!.dt / (c.props.inductance as number);
+        const i0 = transient!.state.indCurrent[c.id] ?? 0;
+        stampConductance(a, b, g);
+        addRhs(a, -i0);
+        addRhs(b, i0);
+      }
+      continue;
+    }
+    const r = rOf(c);
+    if (r === null) continue;
     stampConductance(a, b, 1 / r);
   }
   sources.forEach((s, j) => {
@@ -283,18 +318,25 @@ export function simulate(circuit: Circuit): SimulationResult {
 
   // ---------- النتائج ----------
   const components: Record<string, ComponentResult> = {};
+  const state: DcState = { capVoltage: {}, indCurrent: {} };
   for (const c of circuit.components) {
     const t = terminals.get(c.id)!;
     const voltage = t.length >= 2 ? V(t[0]) - V(t[1]) : 0;
     let current = 0;
     if (c.kind === "dc_source") current = x[n - 1 + sources.indexOf(c)];
-    else {
-      const r = resistanceOf(c);
+    else if (reactive(c) && c.kind === "capacitor") {
+      current = ((c.props.capacitance as number) / transient!.dt) * (voltage - (transient!.state.capVoltage[c.id] ?? 0));
+    } else if (reactive(c)) {
+      current = (transient!.state.indCurrent[c.id] ?? 0) + (transient!.dt / (c.props.inductance as number)) * voltage;
+    } else {
+      const r = rOf(c);
       if (r !== null) current = voltage / r;
     }
+    if (c.kind === "capacitor") state.capVoltage[c.id] = voltage;
+    if (c.kind === "inductor") state.indCurrent[c.id] = current;
     current = clean(current);
     // الناقل المثالي (قاطعة مغلقة، أمبيرمتر): التوتر والاستطاعة صفر. المقاومة الصغيرة جدًا حيلة حسابية فقط.
-    const shownVoltage = isConductor(c) ? 0 : cleanVoltage(voltage);
+    const shownVoltage = conducts(c) ? 0 : cleanVoltage(voltage);
     const result: ComponentResult = { current, voltage: shownVoltage, power: shownVoltage * current };
 
     if (c.kind === "lamp") {
@@ -310,6 +352,8 @@ export function simulate(circuit: Circuit): SimulationResult {
     }
     if (c.kind === "ammeter") result.reading = { value: current, unit: "A", text: formatSI(current, "A") };
     if (c.kind === "voltmeter") result.reading = { value: shownVoltage, unit: "V", text: formatSI(shownVoltage, "V") };
+    if (c.kind === "capacitor") result.reading = { value: shownVoltage, unit: "V", text: `u = ${formatSI(shownVoltage, "V")}` };
+    if (c.kind === "inductor") result.reading = { value: current, unit: "A", text: `i = ${formatSI(current, "A")}` };
     if (c.kind === "wattmeter") {
       // الوشيعة الفولطمترية (U1 − U2) بمقاومة لانهائية: P = U × I.
       const u = cleanVoltage(V(t[2]) - V(t[3]));
@@ -328,6 +372,7 @@ export function simulate(circuit: Circuit): SimulationResult {
     warnings,
     components,
     wires,
+    state,
     voltageAt: (p) => (index.has(pointKey(p)) ? V(index.get(pointKey(p))!) : 0),
   };
 }

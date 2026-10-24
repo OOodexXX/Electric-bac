@@ -297,6 +297,7 @@ export const CATALOG = {
   // الزمن
   capacitor: def({
     label: "مكثفة",
+    simulation: "dc",
     french: "Condensateur",
     category: "timing",
     prefix: "C",
@@ -307,6 +308,7 @@ export const CATALOG = {
   }),
   inductor: def({
     label: "وشيعة",
+    simulation: "dc",
     french: "Bobine",
     category: "timing",
     prefix: "L",

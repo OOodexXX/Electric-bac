@@ -3,6 +3,7 @@
 import type { LogicValue } from "@/lib/circuit/logic";
 import type { Circuit } from "@/lib/circuit/model";
 import { formatSI } from "@/lib/circuit/units";
+import { FloatingPanel } from "./FloatingPanel";
 
 // الزمن في محاكاة المنطق: لوحة التحكم (إيقاف، خطوة، سرعة) والمخطط الزمني (chronogramme).
 
@@ -155,7 +156,11 @@ export function LogicControls({
   onStep,
   timeScale,
   setTimeScale,
+  showLegend = true,
+  side = "right",
 }: {
+  showLegend?: boolean;
+  side?: "right" | "left";
   time: number;
   paused: boolean;
   setPaused: (p: boolean) => void;
@@ -166,7 +171,17 @@ export function LogicControls({
 }) {
   const btn = "rounded-md border border-line bg-white px-2 py-1 hover:border-electric disabled:cursor-not-allowed disabled:opacity-40";
   return (
-    <div dir="rtl" className="absolute right-3 top-3 z-10 w-60 rounded-md border border-line bg-white/95 p-3 text-xs shadow-sm">
+    <FloatingPanel
+      side={side}
+      title={
+        <>
+          <span>الزمن</span>
+          <span dir="ltr" className="font-mono font-normal text-muted">
+            {time.toFixed(time < 10 ? 2 : 1)} s
+          </span>
+        </>
+      }
+    >
       <div className="flex items-center justify-between">
         <span className="text-muted">الزمن</span>
         <span dir="ltr" className="font-mono text-sm font-semibold">
@@ -198,6 +213,7 @@ export function LogicControls({
         aria-label="سرعة الزمن"
       />
       <p className="mt-1 text-muted">أبطئ الزمن لرؤية الساعات ذات التواتر العالي.</p>
+      {showLegend && (
       <ul className="mt-2 space-y-1 border-t border-line pt-2">
         <li className="flex items-center gap-2">
           <span className="inline-block h-1 w-5 rounded bg-[#16a34a]" /> السلك = 1
@@ -209,6 +225,105 @@ export function LogicControls({
           <span className="inline-block w-5 border-t-2 border-dashed border-[#94a3b8]" /> قيمة غير محددة (؟)
         </li>
       </ul>
-    </div>
+      )}
+    </FloatingPanel>
+  );
+}
+
+// ---------- المخطط التماثلي: توترات وشدات تتغير مع الزمن (المكثفة والوشيعة) ----------
+
+export type AnalogSignal = { id: string; label: string; unit: string };
+export type AnalogSample = { t: number; values: Record<string, number> };
+
+// أجهزة القياس والعناصر التخزينية: الفولطمتر والمكثفة بالتوتر، والأمبيرمتر والوشيعة بالشدة.
+export function analogSignals(circuit: Circuit): AnalogSignal[] {
+  const unit: Partial<Record<string, string>> = { voltmeter: "V", capacitor: "V", ammeter: "A", inductor: "A" };
+  return circuit.components
+    .filter((c) => unit[c.kind])
+    .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }))
+    .map((c) => ({ id: c.id, label: c.label, unit: unit[c.kind]! }));
+}
+
+export function appendAnalogSample(history: AnalogSample[], sample: AnalogSample, window: number): AnalogSample[] {
+  const kept = history.filter((s) => s.t >= sample.t - window * 1.2 && s.t < sample.t);
+  return [...kept, sample];
+}
+
+const ANALOG_ROW = 48;
+
+export function AnalogChart({
+  signals,
+  history,
+  now,
+  window,
+}: {
+  signals: AnalogSignal[];
+  history: AnalogSample[];
+  now: number;
+  window: number;
+}) {
+  if (signals.length === 0) {
+    return (
+      <p className="border-t border-line bg-white px-3 py-2 text-xs text-muted">
+        المنحنيات: أضف فولطمترًا أو أمبيرمترًا لترى تغير التوتر أو الشدة مع الزمن.
+      </p>
+    );
+  }
+  const end = Math.max(now, window);
+  const start = end - window;
+  const x = (t: number) => ((t - start) / window) * 1000;
+  const last = history[history.length - 1];
+
+  return (
+    <section aria-label="المنحنيات مع الزمن" className="border-t border-line bg-white px-3 pb-2 pt-1">
+      <div className="flex items-center justify-between text-xs text-muted">
+        <h2 className="font-semibold text-ink">التوتر والشدة مع الزمن</h2>
+        <span dir="ltr">
+          {formatSI(start, "s")} → {formatSI(end, "s")}
+        </span>
+      </div>
+      <div dir="ltr" className="mt-1 flex">
+        <ul className="w-24 shrink-0 font-mono text-xs">
+          {signals.map((s) => (
+            <li key={s.id} style={{ height: ANALOG_ROW }} className="flex flex-col justify-center pe-1 text-ink">
+              <span>{s.label}</span>
+              <span className="text-muted">{last && s.id in last.values ? formatSI(last.values[s.id], s.unit) : "—"}</span>
+            </li>
+          ))}
+        </ul>
+        <svg
+          viewBox={`0 0 1000 ${signals.length * ANALOG_ROW}`}
+          preserveAspectRatio="none"
+          className="min-w-0 flex-1 rounded border border-line bg-surface"
+          style={{ height: signals.length * ANALOG_ROW }}
+          role="img"
+          aria-label="منحنيات التوتر والشدة"
+        >
+          {signals.map((s, row) => {
+            const points = history.filter((h) => h.t >= start && s.id in h.values);
+            const values = points.map((p) => p.values[s.id]);
+            const lo = Math.min(0, ...values);
+            const hi = Math.max(0, ...values);
+            const span = hi - lo || 1;
+            const top = row * ANALOG_ROW + 5;
+            const height = ANALOG_ROW - 10;
+            const y = (v: number) => top + height - ((v - lo) / span) * height;
+            return (
+              <g key={s.id}>
+                <line x1={0} x2={1000} y1={(row + 1) * ANALOG_ROW} y2={(row + 1) * ANALOG_ROW} stroke="#dbe3ee" vectorEffect="non-scaling-stroke" />
+                <line x1={0} x2={1000} y1={y(0)} y2={y(0)} stroke="#cbd5e1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+                <polyline
+                  points={points.map((p) => `${x(p.t)},${y(p.values[s.id])}`).join(" ")}
+                  fill="none"
+                  stroke={s.unit === "V" ? "#0891b2" : "#dc2626"}
+                  strokeWidth={2}
+                  vectorEffect="non-scaling-stroke"
+                />
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </section>
   );
 }
