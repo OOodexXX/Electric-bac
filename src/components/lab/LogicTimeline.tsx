@@ -236,12 +236,13 @@ export type AnalogSignal = { id: string; label: string; unit: string };
 export type AnalogSample = { t: number; values: Record<string, number> };
 
 // أجهزة القياس والعناصر التخزينية: الفولطمتر والمكثفة بالتوتر، والأمبيرمتر والوشيعة بالشدة.
+// والمؤقت NE555 بتوتر مخرجه (نتيجته voltage هي توتر OUT بالنسبة لـ GND).
 export function analogSignals(circuit: Circuit): AnalogSignal[] {
-  const unit: Partial<Record<string, string>> = { voltmeter: "V", capacitor: "V", ammeter: "A", inductor: "A" };
+  const unit: Partial<Record<string, string>> = { voltmeter: "V", capacitor: "V", ammeter: "A", inductor: "A", timer555: "V" };
   return circuit.components
     .filter((c) => unit[c.kind])
     .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }))
-    .map((c) => ({ id: c.id, label: c.label, unit: unit[c.kind]! }));
+    .map((c) => ({ id: c.id, label: c.kind === "timer555" ? `${c.label} OUT` : c.label, unit: unit[c.kind]! }));
 }
 
 export function appendAnalogSample(history: AnalogSample[], sample: AnalogSample, window: number): AnalogSample[] {

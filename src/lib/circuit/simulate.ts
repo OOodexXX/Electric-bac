@@ -75,6 +75,10 @@ export type TimerInternals = {
   q: boolean;
   // الترانزستور المفرّغ مشبع (DIS موصول بـ GND) عندما Q = 0.
   discharge: boolean;
+  // التوترات بالنسبة لـ GND، لعرض ما يقارنه كل مقارن.
+  voltages: { supply: number; trig: number; thr: number; lowThreshold: number; highThreshold: number; rst: number };
+  // مداخل غير موصولة (تُعتبر غير مفعّلة).
+  floating: { trig: boolean; thr: boolean; rst: boolean };
 };
 
 // حالة العناصر التخزينية بين خطوتين زمنيتين: توتر كل مكثفة وتيار كل وشيعة،
@@ -428,7 +432,22 @@ export function simulate(circuit: Circuit, transient?: TransientOptions): Simula
     const trigger = powered && !floating(c, PIN.trig) && u(PIN.trig) < u(PIN.cv) / 2;
     const threshold = powered && !floating(c, PIN.thr) && u(PIN.thr) > u(PIN.cv);
     const q = reset ? false : trigger ? true : threshold ? false : previous;
-    return { trigger, threshold, reset, q, discharge: !q };
+    return {
+      trigger,
+      threshold,
+      reset,
+      q,
+      discharge: !q,
+      voltages: {
+        supply: u(PIN.vcc),
+        trig: u(PIN.trig),
+        thr: u(PIN.thr),
+        lowThreshold: u(PIN.cv) / 2,
+        highThreshold: u(PIN.cv),
+        rst: u(PIN.rst),
+      },
+      floating: { trig: floating(c, PIN.trig), thr: floating(c, PIN.thr), rst: floating(c, PIN.rst) },
+    };
   };
   const latch: Record<string, boolean> = {};
   for (const c of timers) latch[c.id] = transient?.state.latch?.[c.id] ?? false;

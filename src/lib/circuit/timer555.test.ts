@@ -158,7 +158,9 @@ describe("NE555", () => {
     it("reports what happens inside the timer", () => {
       const r = ok(simulate(circuit, { state: EMPTY_DC_STATE, dt: 1e-3 }));
       // عند التشغيل المكثفة فارغة: TRIG < ⅓ VCC ⇒ Q = 1، المخرج عالٍ، المفرّغ مفتوح.
-      expect(r.components[timer].timer).toEqual({ trigger: true, threshold: false, reset: false, q: true, discharge: false });
+      expect(r.components[timer].timer).toMatchObject({ trigger: true, threshold: false, reset: false, q: true, discharge: false });
+      expect(r.components[timer].timer?.voltages.highThreshold).toBeCloseTo(8, 3);
+      expect(r.components[timer].timer?.voltages.lowThreshold).toBeCloseTo(4, 3);
       expect(r.components[timer].reading?.text).toContain("OUT");
       expect(r.state.latch?.[timer]).toBe(true);
     });
