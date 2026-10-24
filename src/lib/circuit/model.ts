@@ -310,6 +310,8 @@ export type EditorAction =
   | { type: "remove"; ids: string[] }
   | { type: "setProp"; id: string; key: string; value: PropValue }
   | { type: "load"; circuit: Circuit }
+  // مثل load لكن يُسجَّل في السجل، فيمكن التراجع عنه (فتح قالب مثلًا).
+  | { type: "replace"; circuit: Circuit }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -335,6 +337,8 @@ function apply(c: Circuit, action: EditorAction): Circuit {
       return removeItems(c, action.ids);
     case "setProp":
       return setProp(c, action.id, action.key, action.value);
+    case "replace":
+      return action.circuit;
     default:
       return c;
   }

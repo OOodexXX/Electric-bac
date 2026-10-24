@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BidiText } from "@/components/BidiText";
 import { LessonTabs } from "@/components/LessonTabs";
+import { CircuitPreview } from "@/components/lab/CircuitPreview";
+import { templateHref, templatesForLesson } from "@/lib/circuit/templates";
 import { ProvisionalNotice } from "@/components/ProvisionalNotice";
 import {
   getCurriculum,
@@ -93,6 +96,40 @@ function TabPanel({
   placeholder: string;
   ctx: LessonContext;
 }) {
+  // دارة الدرس من مكتبة القوالب، تُفتح نسخة منها في المختبر.
+  if (tabId === "diagram") {
+    const templates = templatesForLesson(ctx.lesson.slug);
+    if (templates.length > 0) {
+      return (
+        <div className="grid gap-4">
+          {templates.map((t) => (
+            <article key={t.slug} className="rounded-lg border border-line bg-surface p-4">
+              <CircuitPreview circuit={t.circuit} className="max-h-64 w-full rounded-md bg-white" />
+              <h3 className="mt-3 text-lg font-bold text-navy">{t.title}</h3>
+              <p className="mt-1 text-muted">
+                <BidiText text={t.summary} />
+              </p>
+              <div className="mt-2 space-y-1 text-sm">
+                {t.explanation.map((p, i) => (
+                  <p key={i}>
+                    <BidiText text={p} />
+                  </p>
+                ))}
+              </div>
+              {t.status === "draft" && <p className="mt-2 text-xs text-muted">شرح مبدئي — يحتاج إلى مراجعة أستاذ.</p>}
+              <Link
+                href={templateHref(t.slug)}
+                className="mt-3 inline-block rounded-md bg-electric px-4 py-2 font-semibold text-white hover:opacity-90"
+              >
+                افتح في المختبر وجرّب ←
+              </Link>
+            </article>
+          ))}
+        </div>
+      );
+    }
+  }
+
   // هذان التبويبان يعتمدان على بيانات المنهج الموجودة، لا على محتوى الدرس.
   if (tabId === "glossary" && ctx.lesson.frenchTerm) {
     return (

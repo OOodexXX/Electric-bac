@@ -1,9 +1,86 @@
 "use client";
 
+import { useState } from "react";
 import { CATALOG, CATEGORIES, COMPONENT_KINDS, getDef, type ComponentKind } from "@/lib/circuit/catalog";
+import { BidiText } from "@/components/BidiText";
+import { TEMPLATE_CATEGORIES, TEMPLATES } from "@/lib/circuit/templates";
+import { CircuitPreview } from "./CircuitPreview";
 import { ComponentSymbol } from "./symbols";
 
 export function Palette({
+  placing,
+  onPick,
+  activeTemplate,
+  onOpenTemplate,
+}: {
+  placing: ComponentKind | null;
+  onPick: (kind: ComponentKind | null) => void;
+  activeTemplate: string | null;
+  onOpenTemplate: (slug: string) => void;
+}) {
+  const [tab, setTab] = useState<"elements" | "templates">("elements");
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="mb-1 flex rounded-md border border-line p-0.5" role="tablist" aria-label="القائمة">
+        {(
+          [
+            ["elements", "العناصر"],
+            ["templates", "القوالب"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`flex-1 rounded px-2 py-1 text-sm font-semibold ${tab === id ? "bg-navy text-white" : "text-muted hover:text-ink"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "templates" ? (
+        <TemplateList active={activeTemplate} onOpen={onOpenTemplate} />
+      ) : (
+        <ElementList placing={placing} onPick={onPick} />
+      )}
+    </div>
+  );
+}
+
+function TemplateList({ active, onOpen }: { active: string | null; onOpen: (slug: string) => void }) {
+  return (
+    <>
+      <p className="px-1 text-xs text-muted">دارات جاهزة مع شرحها. تُفتح نسخة منها في اللوحة، فعدّل عليها كما تشاء.</p>
+      {TEMPLATE_CATEGORIES.map((cat) => (
+        <section key={cat.id} className="mt-2">
+          <h3 className="px-1 pb-1 text-sm font-semibold text-ink">{cat.label}</h3>
+          <ul className="grid gap-2">
+            {TEMPLATES.filter((t) => t.category === cat.id).map((t) => (
+              <li key={t.slug}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(t.slug)}
+                  aria-current={active === t.slug}
+                  className={`w-full rounded-md border p-2 text-start transition-colors ${active === t.slug ? "border-electric bg-electric-soft" : "border-line bg-white hover:border-electric"}`}
+                >
+                  <CircuitPreview circuit={t.circuit} className="h-16 w-full" />
+                  <span className="mt-1 block text-xs font-semibold text-ink">{t.title}</span>
+                  <span className="block text-[11px] leading-snug text-muted">
+                    <BidiText text={t.summary} />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function ElementList({
   placing,
   onPick,
 }: {
@@ -11,8 +88,7 @@ export function Palette({
   onPick: (kind: ComponentKind | null) => void;
 }) {
   return (
-    <div className="flex flex-col gap-1">
-      <h2 className="px-1 text-sm font-bold text-navy">العناصر</h2>
+    <>
       <p className="px-1 text-xs text-muted">اختر عنصرًا ثم انقر على اللوحة لوضعه.</p>
       {CATEGORIES.map((cat) => {
         const kinds = COMPONENT_KINDS.filter((k) => CATALOG[k].category === cat.id);
@@ -31,7 +107,7 @@ export function Palette({
           </details>
         );
       })}
-    </div>
+    </>
   );
 }
 

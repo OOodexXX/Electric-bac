@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProvisionalNotice } from "@/components/ProvisionalNotice";
 import { lessonCountLabel } from "@/lib/arabic";
+import { templatesForLesson } from "@/lib/circuit/templates";
 import { getAxisBySlug, getCurriculum, lessonHref, type Lesson } from "@/lib/curriculum";
 
 export async function generateStaticParams() {
@@ -84,8 +85,13 @@ export default async function AxisPage(props: PageProps<"/curriculum/[axisSlug]"
                         </p>
                       )}
                     </div>
-                    <span className="rounded-full bg-surface px-3 py-1 text-xs text-muted">
-                      محتوى الدرس لم يُكتب بعد
+                    <span className="flex flex-wrap gap-1.5">
+                      {templatesForLesson(lesson.slug).length > 0 && (
+                        <span className="rounded-full bg-electric-soft px-3 py-1 text-xs font-semibold text-navy">
+                          دارة تفاعلية
+                        </span>
+                      )}
+                      <span className="rounded-full bg-surface px-3 py-1 text-xs text-muted">محتوى الدرس لم يُكتب بعد</span>
                     </span>
                   </Link>
                 </li>

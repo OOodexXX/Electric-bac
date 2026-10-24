@@ -26,7 +26,9 @@ import { parseCircuit, serializeCircuit, STORAGE_KEY } from "@/lib/circuit/stora
 import { formatSI } from "@/lib/circuit/units";
 import { FlowControls, FlowLayer, maxCurrent, TARGET_SPEED, type FlowMode } from "./CurrentFlow";
 import { appendSample, LogicControls, TimingDiagram, timelineSignals, type Sample } from "./LogicTimeline";
+import { getTemplate } from "@/lib/circuit/templates";
 import { Palette } from "./Palette";
+import { TemplateInfo, type LessonLink } from "./TemplateInfo";
 import { PropertiesPanel, type Selection } from "./PropertiesPanel";
 import { ComponentSymbol } from "./symbols";
 
@@ -46,7 +48,12 @@ const WORLD = 40000; // حجم خلفية الشبكة بالبكسل
 
 const toGrid = (world: Point): Point => ({ x: Math.round(world.x / GRID), y: Math.round(world.y / GRID) });
 
-export function CircuitEditor() {
+const TEMPLATE_KEY = "kahraba.lab.template";
+
+// القالب يُفتح نسخةً: الطالب يعدّل نسخته فقط، والقالب الأصلي لا يتغير.
+const copyOf = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+
+export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink> }) {
   const [history, dispatch] = useReducer(editorReducer, undefined, () => initHistory());
   const circuit = history.present;
 
@@ -66,19 +73,44 @@ export function CircuitEditor() {
   const [scale, setScale] = useState<number | null>(null);
   const [boost, setBoost] = useState(1);
   const svgRef = useRef<SVGSVGElement>(null);
+  // القالب المفتوح حاليًا (لعرض شرحه).
+  const [activeTemplate, setActiveTemplate] = useState<string | null>(null);
 
   // تحميل الدارة المحفوظة في المتصفح، ثم الحفظ بعد كل تعديل.
+  // رابط مثل /lab?template=rs-latch (من صفحة درس) يفتح القالب فوق الدارة المحفوظة، ويمكن التراجع عنه.
   useEffect(() => {
+    let template: string | null = null;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       const parsed = saved ? parseCircuit(saved) : null;
       if (parsed) dispatch({ type: "load", circuit: parsed });
+      template = localStorage.getItem(TEMPLATE_KEY);
     } catch {
       // التخزين غير متاح (نافذة خاصة مثلًا): نبدأ بلوحة فارغة.
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage متاح في المتصفح فقط
+    const requested = new URLSearchParams(window.location.search).get("template");
+    const fromLink = requested ? getTemplate(requested) : undefined;
+    if (fromLink) {
+      dispatch({ type: "replace", circuit: copyOf(fromLink.circuit) });
+      template = fromLink.slug;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage والرابط متاحان في المتصفح فقط
+    setActiveTemplate(template && getTemplate(template) ? template : null);
     setLoaded(true);
   }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      if (activeTemplate) localStorage.setItem(TEMPLATE_KEY, activeTemplate);
+      else localStorage.removeItem(TEMPLATE_KEY);
+    } catch {
+      // نتجاهل.
+    }
+    // نزيل ?template= من الرابط بعد فتح القالب، حتى لا يُعاد فتحه فوق تعديلات الطالب عند إعادة التحميل.
+    // (لا نزيله أثناء التحميل نفسه: في وضع التطوير يشغّل React التحميل مرتين.)
+    if (window.location.search.includes("template=")) window.history.replaceState(null, "", window.location.pathname);
+  }, [activeTemplate, loaded]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -382,7 +414,34 @@ export function CircuitEditor() {
     if (!window.confirm("مسح اللوحة والبدء بدارة جديدة؟ يمكنك التراجع بـ Ctrl+Z.")) return;
     dispatch({ type: "remove", ids: [...circuit.components.map((c) => c.id), ...circuit.wires.map((w) => w.id)] });
     setSelection(null);
+    setActiveTemplate(null);
   };
+
+  // كل ما يخص التشغيل الجاري يُصفَّر عند التشغيل/الإيقاف أو فتح دارة أخرى.
+  const resetSimulation = () => {
+    setHeld(new Set());
+    setScale(null);
+    setBoost(1);
+    setLogicState(EMPTY_LOGIC_STATE);
+    setSimTime(0);
+    setSamples([]);
+    setPaused(false);
+  };
+
+  const openTemplate = (slug: string) => {
+    const template = getTemplate(slug);
+    if (!template) return;
+    const empty = circuit.components.length + circuit.wires.length === 0;
+    if (!empty && !window.confirm(`فتح «${template.title}» مكان الدارة الحالية؟ يمكنك الرجوع إلى دارتك بـ Ctrl+Z.`)) return;
+    dispatch({ type: "replace", circuit: copyOf(template.circuit) });
+    setActiveTemplate(slug);
+    setSelection(null);
+    setPlacing(null);
+    setRunning(false);
+    resetSimulation();
+    setView({ x: 0, y: 0, zoom: 1 });
+  };
+  const template = activeTemplate ? getTemplate(activeTemplate) : undefined;
 
   // ---------- العرض ----------
 
@@ -401,6 +460,8 @@ export function CircuitEditor() {
             setPlacing(kind);
             setSelection(null);
           }}
+          activeTemplate={activeTemplate}
+          onOpenTemplate={openTemplate}
         />
       </aside>
 
@@ -422,13 +483,7 @@ export function CircuitEditor() {
           running={running}
           onToggleRun={() => {
             setRunning((r) => !r);
-            setHeld(new Set());
-            setScale(null);
-            setBoost(1);
-            setLogicState(EMPTY_LOGIC_STATE);
-            setSimTime(0);
-            setSamples([]);
-            setPaused(false);
+            resetSimulation();
           }}
         />
 
@@ -586,6 +641,7 @@ export function CircuitEditor() {
       </section>
 
       <aside className="order-2 border-line bg-white p-3 lg:order-none lg:border-s">
+        {template && <TemplateInfo template={template} lessons={lessons} onClose={() => setActiveTemplate(null)} />}
         <PropertiesPanel
           selected={selectedComponent}
           result={selectedComponent ? resultOf(selectedComponent.id) : undefined}
