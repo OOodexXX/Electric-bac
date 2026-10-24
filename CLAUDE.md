@@ -15,12 +15,12 @@ Reference docs:
 
 ## Where we left off (update this section at the end of every task)
 
-Last updated 2026-10-24 (after three-phase stage 1: source and couplings). Everything below is committed on `main`.
+Last updated 2026-10-24 (after three-phase stage 1: source and couplings; the owner has notes on it, not yet given). Everything below is committed on `main`.
 
 - **Done:**
   - Site skeleton and navigation.
   - Curriculum: the official 2026/2027 plan, with axis pages and lesson pages that have 10 tabs and no content yet.
-  - Lab: editor with 48 elements; DC engine with electron/current animation; capacitor and inductor over time (RC/RL) with voltage/current curves; logic engine with clock, flip-flops, counters, registers and a timing diagram. The time and flow panels are collapsible.
+  - Lab: editor with 49 elements, 44 of them simulated (not yet: op-amp, the two proximity sensors, the two motors); DC engine with electron/current animation; capacitor and inductor over time (RC/RL) with voltage/current curves; logic engine with clock, flip-flops, counters, registers and a timing diagram. The time and flow panels are collapsible.
   - NE555 (sessions 5, 6, 14): a behavioral model in the DC engine, tested against the astable and monostable formulas. In the lab it runs in time, its OUT is plotted, and an internals panel is shown. High frequencies are not supported.
   - Mixed logic + electrical circuits: the engine bridge (`mixed.ts`, tested) runs in the lab. Logic is 5 V only and logic elements have no supply pins. In the browser, a mixed circuit's simulated time runs at about 80 % of real time (≈ 0.5 ms per step against a 1 ms budget), so values stay correct but the clock looks slower.
   - 39 circuit templates linked to lessons:
@@ -34,10 +34,11 @@ Last updated 2026-10-24 (after three-phase stage 1: source and couplings). Every
   - Real 404s for unknown curriculum URLs.
   - Diodes, LED, Zener, NPN, Darlington, N-MOSFET and the relay (default threshold 0.7 V; the owner may ask for 0.6 V), tested in `diodes.test.ts` and `transistors.test.ts`. In the lab: LED glow, a state badge on each element, the relay contact drawn closed when energized, the values in the properties panel and an ideal-model note. Op-amps are not done.
 - **In progress: three-phase AC** (sessions 46–51), plan approved by the owner in three stages (templates use 230 V / 400 V, 50 Hz):
-  - Stage 1 (done): the three-phase source and the star / delta templates.
-  - Stage 2 (next): a «تمثيل فرينل» panel that draws the phasors (RMS and phase over the last period, by DFT) of the voltages and currents the student measures, plus a template for session 47. Test the angles: 120° between simple voltages, 30° between V1 and U12.
+  - Stage 1 (done): the three-phase source and the star / delta templates. **The owner said they have notes on this stage.** Ask for them and apply them before starting stage 2.
+  - Stage 2 (after the notes): a «تمثيل فرينل» panel that draws the phasors (RMS and phase over the last period, by DFT) of the voltages and currents the student measures, plus a template for session 47. Test the angles: 120° between simple voltages, 30° between V1 and U12.
   - Stage 3: powers (50): P = √3 U I cos φ, Q, S on an RL star load. The two-wattmeter method (51): P = P1 + P2, Q = √3 (P1 − P2). Power-factor correction with a delta capacitor bank: C = P (tan φ − tan φ′) / (3 U² ω). An RL load stands in for a motor.
 - **Waiting on the owner:**
+  - Their notes on three-phase stage 1 (the source and the four star / delta templates).
   - Review the template explanations (all `draft`, including the NE555, electronics, rectifier, transformer, thyristor/triac and three-phase templates) and the French terms in `draft-data.ts`.
   - Prepare lesson content (don't write lesson text unless asked).
   - Answer the open questions on Bac factory videos in `docs/decisions.md` (GRAFCET highlighting, fault scenarios, who makes the videos).
