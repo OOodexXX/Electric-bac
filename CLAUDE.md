@@ -13,6 +13,26 @@ Reference docs:
 - `docs/decisions.md` — dated owner decisions that change or clarify the spec. They take precedence over `spec.md`.
 - `docs/curriculum.md` — the curriculum from the **official 2026/2027 progression plan** the owner provided: 9 learning units and 77 sessions, one lesson per session, with session numbers and hours. It is not provisional. It supersedes both spec §7's 8 axes and the 2023 distribution in `docs/document.pdf`. That PDF is third-party material: keep it out of git and never serve it.
 
+## Where we left off (update this section at the end of every task)
+
+Last updated 2026-10-24. Everything below is committed on `main`.
+
+- **Done:**
+  - Site skeleton and navigation.
+  - Curriculum: the official 2026/2027 plan, with axis pages and lesson pages that have 10 tabs and no content yet.
+  - Lab: editor with 48 elements; DC engine with electron/current animation; logic engine with clock, flip-flops, counters, registers and a timing diagram.
+  - 15 circuit templates linked to lessons.
+  - Real 404s for unknown curriculum URLs.
+- **Waiting on the owner:**
+  - Review the template explanations (all `draft`) and the French terms in `draft-data.ts`.
+  - Prepare lesson content (don't write lesson text unless asked).
+  - Answer the open questions on Bac factory videos in `docs/decisions.md` (GRAFCET highlighting, fault scenarios, who makes the videos).
+- **Candidate next tasks.** Propose one, then wait for the owner's choice:
+  1. Capacitor/inductor transients + NE555. This unlocks sessions 5, 6, 12 and 14 and their templates.
+  2. Phase 1 foundation still missing: Firebase project + accounts, exercise bank with grading, student progress/dashboard, admin panel, full home page. The owner must create the Firebase project; give them step-by-step instructions.
+  3. Small UI debt: the logic time panel and the flow panel cover wide circuits (make them collapsible).
+- **Dev server:** the owner runs `npm run dev` and tests at http://localhost:3000. Git is installed (`C:\Program Files\Git`). There is no remote and nothing is pushed.
+
 ## Commands
 
 ```bash
@@ -31,14 +51,14 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
 
 - `src/app/` — App Router routes. One folder per main section (`dashboard`, `curriculum`, `lab`, `exercises`, `troubleshooting`, `community`, `assistant`, `bac`).
 - `src/lib/navigation.ts` — single source for main-nav labels, descriptions and the build phase of each section. The header, the home page cards and `SectionPlaceholder` all read from it.
-- `src/lib/curriculum/` — curriculum model. `types.ts` mirrors the future Firestore collections. `draft-data.ts` is the temporary, non-official data copied from `docs/curriculum.md`. Pages must go through `getCurriculum()` / `getAxisBySlug()` in `index.ts`, never import `draft-data.ts` directly, so swapping to Firestore only touches `index.ts`. In the code, an "axis" (محور) corresponds to `curriculumUnits`. Axes carry a study `period` and `hours`. Lessons carry a `section` (sub-unit such as «السجلات»), their official `session` number and `hours`. The axis page groups lessons by section in order. A test checks that each unit's session hours sum to its official total, so keep `draft-data.ts` in sync with the plan. Optional fields (summary, prerequisites, difficulty) stay empty until reviewed content exists.
+- `src/lib/curriculum/` — curriculum model. `types.ts` mirrors the future Firestore collections. `draft-data.ts` holds the official 2026/2027 plan (see `docs/curriculum.md`) until it moves to Firestore. Pages must go through `getCurriculum()` / `getAxisBySlug()` in `index.ts`, never import `draft-data.ts` directly, so swapping to Firestore only touches `index.ts`. In the code, an "axis" (محور) corresponds to `curriculumUnits`. Axes carry a study `period` and `hours`. Lessons carry a `section` (sub-unit such as «السجلات»), their official `session` number and `hours`. The axis page groups lessons by section in order. A test checks that each unit's session hours sum to its official total, so keep `draft-data.ts` in sync with the plan. Optional fields (summary, prerequisites, difficulty) stay empty until reviewed content exists.
 - `src/lib/curriculum/lesson-tabs.ts` — the 10 lesson tabs (id, label, placeholder). Tab ids double as URL fragments (`#math`), so renaming one breaks shared links. `LessonTabs` is the only client component on the lesson page. Panels are server-rendered and passed in as props. A tab with no content shows its placeholder. "Glossary" and "related" already show the data that exists (French term, previous/next lesson).
 - `src/lib/circuit/` — the circuit lab model. It is pure TypeScript with no React, and fully unit-tested.
   - `catalog.ts`: every element's terminals in grid units, box in px, props and `simulation: "planned" | "dc" | "logic"` (which engine computes it). Change an element away from `"planned"` only when an engine really computes it, because the UI shows a "not simulated yet" badge otherwise.
   - `model.ts`: the circuit (components on grid points, plus axis-aligned wires between grid points), the pure edit operations and `editorReducer` with undo/redo. Connectivity comes from `computeNets`: points join through wires or by coinciding. Crossing wires do not connect. `normalizeWires` splits wires at T-junctions and at terminals. `routeWire` picks the L route that avoids component bodies, so a wire never silently shorts an element. When a component moves or rotates, its attached wire ends follow it.
   - `storage.ts`: the circuit is saved in `localStorage` (`kahraba.lab.circuit`) and validated on load.
   - `units.ts`: SI prefix parse/format (`4.7k` ↔ 4700).
-  - `simulate.ts`: the DC engine (MNA). Every grid point is a node. Wires, closed switches, ammeters and the wattmeter current coil are tiny resistances (`CONDUCTOR_RESISTANCE`), so every wire gets a current; the display treats them as ideal (0 V, 0 W). Isolated parts are tied to the reference at a single point (no leakage), so open circuits give exactly 0 A. Shorts across a source are refused. Shorted components and overloaded lamps produce warnings. Elements not marked `supported` block the run by name. Tests compare against hand calculations and Kirchhoff's current law.
+  - `simulate.ts`: the DC engine (MNA). Every grid point is a node. Wires, closed switches, ammeters and the wattmeter current coil are tiny resistances (`CONDUCTOR_RESISTANCE`), so every wire gets a current; the display treats them as ideal (0 V, 0 W). Isolated parts are tied to the reference at a single point (no leakage), so open circuits give exactly 0 A. Shorts across a source are refused. Shorted components and overloaded lamps produce warnings. Elements whose `simulation` isn't `"dc"` are rejected by name. Tests compare against hand calculations and Kirchhoff's current law.
   - `logic.ts`: the logic engine. It uses three values (0, 1, `"X"` = unknown or floating) and zero-delay gates, iterated to a fixed point. `simulateLogic(circuit, state, time)` takes `LogicState` = `{ outputs` (gate outputs by output point) `, memory` (per component id: Q, last clock level, counter value, register bits) `}`, so gate-built latches keep their memory. After each settle, edge-triggered elements (D, T, JK, RSH, counter, shift register; rising edge) sample their inputs together and update, then the engine settles again. This repeats until nothing changes, which is what makes ripple counters work. The RS box is level-sensitive. Flip-flops, counters and registers start at 0 (power-on reset assumption); gate-built latches start at X. The clock is a square wave starting at 0, `clockValue(f, t)`. Conflicting outputs on one net are an error. A non-converging loop, S=R=1 and floating inputs are warnings. The sequential behaviour is tested in `sequential.test.ts`.
   - `run.ts`: `runCircuit` picks the engine. Any `planned` element blocks the run, and mixing logic and DC elements is refused (no mixed-signal yet).
   - Placing or moving a component onto a wire removes the wire segment under it (`absorbWiresUnder`). Wires drawn with `addWire` are never absorbed, so students can still draw a deliberate short.
@@ -60,6 +80,7 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
 - Next 16 instant-navigation validation flags any `await params` outside `<Suspense>` (the warning shows in the dev server log and the browser console). Dynamic pages therefore stay synchronous and pass `props.params` to an async child wrapped in `<Suspense>` with a small Arabic fallback, as the curriculum axis and lesson pages do. `generateStaticParams` and `generateMetadata` may still await params directly. See `node_modules/next/dist/docs/01-app/02-guides/instant-navigation.md`.
 - `notFound()` inside `<Suspense>` runs after streaming starts, so the status stays 200 (soft 404). `src/proxy.ts` therefore rejects unknown `/curriculum/<axis>[/<lesson>]` URLs with a real 404 before rendering, via `isUnknownCurriculumPath`. When curriculum data moves to Firestore, keep that check fast (no full content fetch in Proxy). `dynamicParams = false` is not available with Cache Components.
 - The dev server can keep serving a stale CSS chunk after edits to `globals.css`, even across restarts, because of its persistent cache. Stop it, delete `.next/`, and restart.
+- Windows paths over 260 characters (deep `node_modules`): `git worktree remove` can fail with "Filename too long". Delete the folder with `cmd /c rmdir /s /q "\\?\<absolute path>"`, then `git worktree prune`. Worktrees of side sessions live in `.claude/worktrees/`, which git and ESLint ignore.
 - Windows PowerShell 5.1 `Set-Content -Encoding utf8` writes a BOM. A BOM in `package.json` breaks the Turbopack/Tailwind build, and the error persists until `.next/` is deleted.
 
 ## Planned stack (spec §3)
