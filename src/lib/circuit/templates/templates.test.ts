@@ -390,3 +390,55 @@ describe("AC rectifier templates (ideal diodes)", () => {
     expect(Math.max(...y1) - Math.min(...y1)).toBeLessThan(1.9);
   });
 });
+
+describe("transformer templates (Kapp: m = 0.1, Rs = 0.2 Ω, Xs = 0.3 Ω, Rf = 20 kΩ, Xm = 10 kΩ)", () => {
+  // خطوات T / 200 كما في المختبر، 6 أدوار حتى يخمد تيار الإقلاع.
+  const run = (c: Circuit, periods = 6) => {
+    let state = EMPTY_DC_STATE;
+    let last!: SimulationOk;
+    for (let i = 0; i < periods * 200; i++) {
+      const r = simulate(c, { state, dt: 0.02 / 200 });
+      if (!r.ok) throw new Error(r.errors[0].message);
+      state = r.state;
+      last = r;
+    }
+    return last;
+  };
+  const read = (r: SimulationOk, c: Circuit, label: string) => r.components[idOf(c, label)].reading!.value;
+
+  it("transformer-principle: U20 = m U1 = 23 V with K open; U2 ≈ 22.5 V on 10 Ω", () => {
+    const c = circuitOf("transformer-principle");
+    const loaded = run(c);
+    expect(read(loaded, c, "V1")).toBeCloseTo(230, 0);
+    expect(read(loaded, c, "V2")).toBeCloseTo((23 * 10) / Math.hypot(10.2, 0.3), 1);
+    const open = setProp(c, idOf(c, "K"), "closed", false);
+    expect(read(run(open), c, "V2")).toBeCloseTo(23, 1);
+  });
+
+  it("transformer-no-load-test: W1 reads the iron losses U1² / Rf, A1 the no-load current", () => {
+    const c = circuitOf("transformer-no-load-test");
+    const r = run(c);
+    expect(read(r, c, "W1")).toBeCloseTo(230 ** 2 / 20_000, 1);
+    expect(read(r, c, "A1")).toBeCloseTo(230 * Math.sqrt(1 / 4e8 + 1 / 1e8), 3);
+    expect(read(r, c, "V2")).toBeCloseTo(23, 1);
+  });
+
+  it("transformer-short-circuit-test: I2cc = m U1cc / Zs and W1 ≈ Rs I2cc²", () => {
+    const c = circuitOf("transformer-short-circuit-test");
+    const r = run(c, 10);
+    const i2cc = 2 / Math.hypot(0.2, 0.3);
+    expect(read(r, c, "A2")).toBeCloseTo(i2cc, 1);
+    expect(read(r, c, "W1")).toBeCloseTo(0.2 * i2cc ** 2 + 20 ** 2 / 20_000, 1);
+  });
+
+  it("transformer-load-efficiency: η = P2 / P1 ≈ 93 % and P1 = P2 + Pfer + PJ", () => {
+    const c = circuitOf("transformer-load-efficiency");
+    const r = run(c);
+    const i2 = 23 / Math.hypot(4.2, 0.3);
+    const p2 = 4 * i2 ** 2;
+    const p1 = p2 + 0.2 * i2 ** 2 + 230 ** 2 / 20_000;
+    expect(read(r, c, "W2")).toBeCloseTo(p2, 0);
+    expect(read(r, c, "W2") / read(r, c, "W1")).toBeCloseTo(p2 / p1, 2);
+    expect(p2 / p1).toBeCloseTo(0.933, 3);
+  });
+});

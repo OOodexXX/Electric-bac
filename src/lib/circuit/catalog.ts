@@ -473,6 +473,7 @@ export const CATALOG = {
   }),
   transformer: def({
     label: "محول أحادي الطور",
+    simulation: "dc",
     french: "Transformateur monophasé",
     category: "power",
     prefix: "TR",
@@ -483,7 +484,14 @@ export const CATALOG = {
       { name: "S2", x: 3, y: 2 },
     ],
     box: { x: -60, y: -44, w: 120, h: 88 },
-    props: [{ key: "ratio", label: "نسبة التحويل m", type: "number", unit: "", default: 0.1, min: 0 }],
+    // نموذج كاب: المقادير مُرجَعة إلى الثانوي (Rs، Xs) وإلى الأولي (Rf، Xm). الممانعتان عند تواتر المولد.
+    props: [
+      { key: "ratio", label: "نسبة التحويل m", type: "number", unit: "", default: 0.1, min: 0 },
+      { key: "rs", label: "المقاومة المرجعة إلى الثانوي Rs", type: "number", unit: "Ω", default: 0.2, min: 0 },
+      { key: "xs", label: "ممانعة التسرب المرجعة إلى الثانوي Xs", type: "number", unit: "Ω", default: 0.3, min: 0 },
+      { key: "rf", label: "مقاومة الضياعات الحديدية Rf", type: "number", unit: "Ω", default: 20_000, min: 0 },
+      { key: "xm", label: "ممانعة التمغنط Xm", type: "number", unit: "Ω", default: 10_000, min: 0 },
+    ],
     mainProp: "ratio",
   }),
   three_phase_source: def({

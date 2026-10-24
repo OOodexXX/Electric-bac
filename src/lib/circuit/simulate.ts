@@ -62,7 +62,8 @@ export type IssueCode =
   | "diode-unstable"
   | "transistor-overload"
   | "relay-overload"
-  | "control-floating";
+  | "control-floating"
+  | "transformer-dc";
 export type Issue = { code: IssueCode; message: string; componentIds: string[] };
 
 export type Reading = { value: number; unit: string; text: string };
@@ -89,7 +90,14 @@ export type ComponentResult = {
   relay?: RelayInternals;
   // لراسم الاهتزاز: توتر كل قناة بالنسبة لمربط الأرضي ⏚ (null إذا كانت القناة غير موصولة).
   scope?: { y1: number | null; y2: number | null };
+  // للمحول: التوتران والشدتان (القيم المنتجة في المتناوب) والاستطاعتان الفعالتان. i2 الخارجة من S1.
+  transformer?: { u1: number; i1: number; u2: number; i2: number; p1: number; p2: number; ratio: number };
+  // للواطمتر في المتناوب: الاستطاعة الفعالة P (متوسط u × i)، والظاهرية S = U × I، ومعامل الاستطاعة.
+  wattmeter?: { p: number; s: number; cosPhi: number; u: number; i: number };
 };
+
+// تيار وتوتر فرعي المحول (التسرب في الثانوي، والتمغنط في الأولي) في آخر خطوة، لطريقة شبه المنحرف.
+export type TransformerState = { is: number; vs: number; im: number; vm: number };
 
 // تراكم قيمة جهاز قياس خلال الدور الجاري، وآخر قيمتين على دور كامل.
 export type MeterAccumulator = { elapsed: number; sum: number; sumSq: number; average?: number; rms?: number };
@@ -123,6 +131,7 @@ export type DcState = {
   // الزمن المحاكى عند هذه الحالة (للمولد المتناوب)، وتراكم أجهزة القياس على الدور الجاري.
   time?: number;
   meters?: Record<string, MeterAccumulator>;
+  transformers?: Record<string, TransformerState>;
 };
 export const EMPTY_DC_STATE: DcState = { capVoltage: {}, indCurrent: {} };
 // المحاكاة مع الزمن: الحالة السابقة وطول الخطوة dt بالثانية.
@@ -301,6 +310,13 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   const terminals = new Map<string, number[]>();
   for (const c of circuit.components) terminals.set(c.id, terminalPoints(c).map(nodeOf));
   const driveNodes = drives.map((d) => nodeOf(d.point));
+  // المحول: عقدة داخلية X بين الثانوي المثالي وفرع التسرب (Rs، Xs) الواصل إلى S1.
+  const transformers = circuit.components.filter((c) => c.kind === "transformer");
+  const xfNode = new Map<string, number>();
+  for (const c of transformers) {
+    index.set(`internal:${c.id}`, index.size);
+    xfNode.set(c.id, index.size - 1);
+  }
   const n = index.size;
 
   // ---------- كشف الدارة القصيرة: عقد متصلة بنواقل فقط ----------
@@ -391,7 +407,31 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   // ---------- بناء المصفوفة وحلها ----------
   // latch: حالة قلاب كل مؤقت، وهي تحدد المخرج والترانزستور المفرّغ.
   const col = (node: number) => (node === reference ? -1 : node < reference ? node : node - 1);
-  const size = (n > 0 ? n - 1 : 0) + sources.length;
+  // المجاهيل: جهود العقد، ثم تيار كل مولد، ثم تيار الثانوي المثالي لكل محول.
+  const size = (n > 0 ? n - 1 : 0) + sources.length + transformers.length;
+  const xfColumn = (c: CircuitComponent) => n - 1 + sources.length + transformers.indexOf(c);
+
+  // نموذج كاب للمحول: ثانوي مثالي u = m × u1، يليه Rs و Xs على التسلسل، وفي الأولي Rf ∥ Xm (الضياعات
+  // الحديدية والتمغنط). المحاثتان Ls = Xs / ω و Lm = Xm / ω بطريقة شبه المنحرف (أويلر العكسية تضيف
+  // ضياعًا وهميًا في Lm الكبيرة). بدون transient: لا نقل في المستمر (m = 0)، و Lm دارة مفتوحة.
+  const omega = 2 * Math.PI * ((sources.find((s) => s.kind === "ac_source")?.props.frequency as number) || 50);
+  const xfBranches = (c: CircuitComponent) => {
+    const rs = c.props.rs as number;
+    const ls = (c.props.xs as number) / omega;
+    const lm = (c.props.xm as number) > 0 ? (c.props.xm as number) / omega : 0;
+    const prev = transient?.state.transformers?.[c.id];
+    if (!transient) return { gs: 1 / Math.max(rs, CONDUCTOR_RESISTANCE), is: 0, gm: 0, im: 0, ratio: 0 };
+    const a = (2 * ls) / transient.dt;
+    const gs = 1 / Math.max(a + rs, CONDUCTOR_RESISTANCE);
+    const gm = lm > 0 ? transient.dt / (2 * lm) : 0;
+    return {
+      gs,
+      is: gs * ((prev?.vs ?? 0) + (prev?.is ?? 0) * (a - rs)),
+      gm,
+      im: lm > 0 ? (prev?.im ?? 0) + gm * (prev?.vm ?? 0) : 0,
+      ratio: c.props.ratio as number,
+    };
+  };
   // العقد غير المربوطة بالمرجع في آخر حل (انظر floatingAt).
   let isolated = new Set<number>();
   // حالة كل عنصر غير خطي (switching.ts)، تتحدد بالتكرار في solveAll.
@@ -427,6 +467,12 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
         if (!latch[c.id]) islands.union(t[PIN.dis], t[PIN.gnd]);
       }
       if (SWITCHING[c.kind]) for (const [p, q] of handler(c).joins(t, modes[c.id])) islands.union(p, q);
+      if (c.kind === "transformer") {
+        // الأولي والثانوي معزولان كهربائيًا: جزءان منفصلان.
+        if ((c.props.rf as number) > 0 || (transient && (c.props.xm as number) > 0)) islands.union(t[0], t[1]);
+        islands.union(xfNode.get(c.id)!, t[2]);
+        islands.union(xfNode.get(c.id)!, t[3]);
+      }
     }
     for (const node of driveNodes) islands.union(node, reference);
     const tied = new Set([islands.find(reference)]);
@@ -494,6 +540,37 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
       }
       if (SWITCHING[c.kind]) {
         handler(c).stamp(c, terminals.get(c.id)!, modes[c.id], stamp);
+        continue;
+      }
+      if (c.kind === "transformer") {
+        const [p1, p2, s1, s2] = terminals.get(c.id)!;
+        const xn = xfNode.get(c.id)!;
+        const k = xfColumn(c);
+        const br = xfBranches(c);
+        // الثانوي المثالي: V(X) − V(S2) = m (V(P1) − V(P2))، وتياره j يدخله من X.
+        // الأولي يمتص i1 = −m × j (توازن الاستطاعة في المحول المثالي).
+        const put = (row: number, colIndex: number, v: number) => {
+          if (row >= 0 && colIndex >= 0) A[row][colIndex] += v;
+        };
+        put(col(xn), k, 1);
+        put(col(s2), k, -1);
+        put(k, col(xn), 1);
+        put(k, col(s2), -1);
+        put(k, col(p1), -br.ratio);
+        put(k, col(p2), br.ratio);
+        put(col(p1), k, -br.ratio);
+        put(col(p2), k, br.ratio);
+        // فرع التسرب من X إلى S1: i = gs × u + is.
+        stampConductance(xn, s1, br.gs);
+        addRhs(xn, -br.is);
+        addRhs(s1, br.is);
+        // فرع التمغنط والضياعات الحديدية بين P1 و P2.
+        if ((c.props.rf as number) > 0) stampConductance(p1, p2, 1 / (c.props.rf as number));
+        if (br.gm > 0) {
+          stampConductance(p1, p2, br.gm);
+          addRhs(p1, -br.im);
+          addRhs(p2, br.im);
+        }
         continue;
       }
       const r = rOf(c);
@@ -610,7 +687,14 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
 
   // ---------- النتائج ----------
   const components: Record<string, ComponentResult> = {};
-  const state: DcState = { capVoltage: {}, indCurrent: {}, latch: { ...latch }, modes: { ...modes }, time, meters: {} };
+  const state: DcState = { capVoltage: {}, indCurrent: {}, latch: { ...latch }, modes: { ...modes }, time, meters: {}, transformers: {} };
+  if (transformers.length > 0 && !sources.some((s) => s.kind === "ac_source")) {
+    warnings.push({
+      code: "transformer-dc",
+      message: "المحول يعمل بالتيار المتناوب فقط: التدفق المغناطيسي الثابت لا يولد توترًا في الثانوي. غذِّه بمولد متناوب.",
+      componentIds: transformers.map((c) => c.id),
+    });
+  }
 
   // في دارة فيها مولد متناوب: أجهزة القياس تعرض القيمة المتوسطة (DC) أو المنتجة (AC) على آخر دور كامل،
   // والمصباح يضيء حسب استطاعته المتوسطة (للمصباح عطالة حرارية: لا يومض مع الإشارة).
@@ -653,6 +737,45 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
       const r = handler(c).result(c, terminals.get(c.id)!, modes[c.id], V);
       components[c.id] = r.result;
       warnings.push(...r.warnings);
+      continue;
+    }
+    if (c.kind === "transformer") {
+      const [p1, p2, s1, s2] = terminals.get(c.id)!;
+      const xn = xfNode.get(c.id)!;
+      const br = xfBranches(c);
+      const u1 = V(p1) - V(p2);
+      const u2 = V(s1) - V(s2);
+      const vs = V(xn) - V(s1);
+      // i2: الخارجة من S1 نحو الحمولة. i1: الداخلة من P1 (المنقولة + الضياعات الحديدية + التمغنط).
+      const i2 = br.gs * vs + br.is;
+      const im = br.gm * u1 + br.im;
+      const rf = c.props.rf as number;
+      const i1 = -br.ratio * x[xfColumn(c)] + (rf > 0 ? u1 / rf : 0) + im;
+      const acc = (key: string, v: number) => accumulate(`${c.id}:${key}`, v);
+      // تيار التمغنط عند التشغيل فيه مركبة مستمرة (تيار الإقلاع) لا تخمد في النموذج المثالي.
+      // في المحول الحقيقي تخمد خلال أدوار قليلة: نطرح متوسطها عند نهاية كل دور كامل.
+      let imNext = im;
+      if (acc("im", im)?.complete && state.meters![`${c.id}:im`].elapsed === 0) imNext = im - state.meters![`${c.id}:im`].average!;
+      if (transient) state.transformers![c.id] = { is: i2, vs, im: imNext, vm: u1 };
+      const a = { u1: acc("u1", u1), i1: acc("i1", i1), u2: acc("u2", u2), i2: acc("i2", i2), p1: acc("p1", u1 * i1), p2: acc("p2", u2 * i2) };
+      const shown = a.u1
+        ? { u1: a.u1.rms, i1: a.i1!.rms, u2: a.u2!.rms, i2: a.i2!.rms, p1: a.p1!.average, p2: a.p2!.average }
+        : { u1, i1, u2, i2, p1: u1 * i1, p2: u2 * i2 };
+      components[c.id] = {
+        current: clean(i1),
+        voltage: cleanVoltage(u1),
+        power: u1 * i1 - u2 * i2,
+        transformer: {
+          u1: cleanVoltage(shown.u1),
+          i1: clean(shown.i1),
+          u2: cleanVoltage(shown.u2),
+          i2: clean(shown.i2),
+          p1: shown.p1,
+          p2: shown.p2,
+          ratio: c.props.ratio as number,
+        },
+        reading: { value: shown.u2, unit: "V", text: `U2 = ${formatSI(cleanVoltage(shown.u2), "V")}` },
+      };
       continue;
     }
     if (c.kind === "timer555") {
@@ -705,11 +828,20 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
     if (c.kind === "capacitor") result.reading = { value: shownVoltage, unit: "V", text: `u = ${formatSI(shownVoltage, "V")}` };
     if (c.kind === "inductor") result.reading = { value: current, unit: "A", text: `i = ${formatSI(current, "A")}` };
     if (c.kind === "wattmeter") {
-      // الوشيعة الفولطمترية (U1 − U2) بمقاومة لانهائية: P = U × I.
+      // الوشيعة الفولطمترية (U1 − U2) بمقاومة لانهائية: p = u × i.
       const u = cleanVoltage(V(t[2]) - V(t[3]));
       result.voltage = u;
       result.power = u * current;
       result.reading = { value: result.power, unit: "W", text: formatSI(result.power, "W") };
+      // في المتناوب: P متوسط u × i على دور، S = U × I بالقيم المنتجة، cos φ = P / S.
+      const p = accumulate(`${c.id}:p`, result.power);
+      const ur = accumulate(`${c.id}:u`, u);
+      const ir = accumulate(`${c.id}:i`, current);
+      if (p && ur && ir) {
+        const s = ur.rms * ir.rms;
+        result.wattmeter = { p: p.average, s, cosPhi: s > 0 ? Math.min(1, Math.abs(p.average) / s) : 1, u: ur.rms, i: ir.rms };
+        result.reading = { value: p.average, unit: "W", text: `P = ${formatSI(p.average, "W")}` };
+      }
     }
     components[c.id] = result;
   }

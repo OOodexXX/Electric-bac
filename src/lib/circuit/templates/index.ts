@@ -27,6 +27,63 @@ export const TEMPLATE_CATEGORIES: { id: TemplateCategory; label: string }[] = [
 // ثنائيات قوالب التقويم مثالية (عتبة 0 V)، كما في قوانين الدرس (قرار المالك).
 const IDEAL_DIODE = { threshold: 0 };
 
+// منصة اختبار المحول. الأولي: المولد G (عمودي في (0, 7))، الواطمتر W1 في (6, 2)، الأمبيرمتر A1، الفولطمتر V1،
+// ثم المحول TR في (25, 4): P1 (22,2) P2 (22,6) S1 (28,2) S2 (28,6). الخط العلوي y = 2 والسفلي y = 12.
+// الثانوي: «open» (فولطمتر V2 فقط)، «short» (A2 يقصر الثانوي)، أو «load» (A2، W2، V2، القاطعة K والحمولة RL).
+// وشيعتا التوتر في الواطمترين موصولتان قبل وشيعة التيار (تركيب أمامي): الوشيعة الأمبيرمترية مثالية.
+// كل الأجهزة في وضع AC (القيم المنتجة).
+type Bench = { u1: number; secondary: "open" | "short" | "load"; wattmeters: boolean; load?: number };
+function transformerBench(b: Builder, { u1, secondary, wattmeters, load = 4 }: Bench) {
+  const ac = { ac: true };
+  b.add("ac_source", 0, 7, { vertical: true, label: "G", props: { voltage: u1, frequency: 50 } });
+  if (wattmeters) b.add("wattmeter", 6, 2, { label: "W1" });
+  b.add("ammeter", 12, 2, { label: "A1", props: ac });
+  b.add("voltmeter", 17, 7, { vertical: true, label: "V1", props: ac });
+  b.add("transformer", 25, 4, { label: "TR" });
+  b.add("ammeter", 32, 2, { label: "A2", props: ac });
+  if (secondary === "load") {
+    if (wattmeters) b.add("wattmeter", 38, 2, { label: "W2" });
+    b.add("switch", 44, 2, { label: "K", props: { closed: true } });
+    b.add("resistor", 48, 7, { vertical: true, label: "RL", props: { resistance: load } });
+  }
+  if (secondary !== "short") b.add("voltmeter", 41, 7, { vertical: true, label: "V2", props: ac });
+
+  // الأولي.
+  b.wire([0, 5], [0, 2], wattmeters ? [4, 2] : [10, 2]);
+  if (wattmeters) {
+    b.wire([8, 2], [10, 2]);
+    b.wire([5, 4], [3, 4], [3, 2]);
+    b.wire([7, 4], [7, 12]);
+  }
+  b.wire([14, 2], [22, 2]);
+  b.wire([17, 2], [17, 5]);
+  b.wire([17, 9], [17, 12]);
+  b.wire([0, 9], [0, 12], [22, 12], [22, 6]);
+
+  // الثانوي.
+  b.wire([28, 2], [30, 2]);
+  if (secondary === "short") {
+    b.wire([34, 2], [34, 12], [28, 12], [28, 6]);
+    return;
+  }
+  const end = secondary === "load" ? 48 : 41;
+  b.wire([28, 6], [28, 12], [end, 12]);
+  if (secondary === "load" && wattmeters) {
+    b.wire([34, 2], [36, 2]);
+    b.wire([40, 2], [42, 2]);
+    b.wire([37, 4], [35, 4], [35, 2]);
+    b.wire([39, 4], [39, 12]);
+  } else {
+    b.wire([34, 2], secondary === "load" ? [42, 2] : [41, 2]);
+  }
+  b.wire([41, 2], [41, 5]);
+  b.wire([41, 9], [41, 12]);
+  if (secondary === "load") {
+    b.wire([46, 2], [48, 2], [48, 5]);
+    b.wire([48, 9], [48, 12]);
+  }
+}
+
 // جسر غريتز: المولد المتناوب (12 V، 50 Hz) عمودي في (0, 6)، والثنائيات الأربعة بين x = 6 و x = 10.
 // S+ = العمود x = 12 (الخط السفلي y = 10)، S− = العمود x = 14 (الخط العلوي y = 6).
 // الحمولة R والمقياسان (ومكثفة التنعيم C إن وُجدت) بينهما، مُدارة لتقرأ موجبًا، ثم راسم الاهتزاز.
@@ -706,6 +763,83 @@ export const TEMPLATES: CircuitTemplate[] = [
     ],
     lessonSlugs: ["rectified-values"],
     circuit: buildCircuit((b) => graetzBridge(b, 1000e-6)),
+  }),
+  T({
+    slug: "transformer-principle",
+    title: "المحول أحادي الطور: مبدأ التشغيل ونسبة التحويل",
+    category: "ac",
+    summary:
+      "محول 230 V / 23 V يغذي حمولة 10 Ω. قارن قراءات V1 و V2 و A1 و A2، وافتح القاطعة K لترى التوتر في الفراغ.",
+    explanation: [
+      "التيار المتناوب في الأولي يولد في النواة الحديدية تدفقًا مغناطيسيًا متغيرًا، وهذا التدفق يولد في الثانوي قوة محركة كهربائية متناوبة. لذلك لا يعمل المحول بالتيار المستمر.",
+      "نسبة التحويل m = U20 / U1 = N2 / N1، حيث U20 توتر الثانوي في الفراغ (K مفتوحة). هنا m = 0.1، فـ U20 = 0.1 × 230 = 23 V: المحول خافض للتوتر.",
+      "في المحول المثالي: U2 / U1 = I1 / I2 = m، أي أن الاستطاعة تنتقل دون ضياع. هنا I1 أكبر قليلًا من m × I2 بسبب تيار التمغنط، و U2 أصغر قليلًا من U20 بسبب هبوط التوتر في الثانوي.",
+    ],
+    tryThis: [
+      "افتح K واقرأ U20 على V2: تحقق من أن U20 / U1 = m.",
+      "أغلق K وقارن I1 / I2 بـ m. لماذا ليسا متساويين تمامًا؟",
+      "اجعل m = 0.05 في خصائص المحول: كم يصبح U20؟",
+      "جرّب مولدًا مستمرًا بدل المتناوب: ماذا يقول التحذير؟",
+    ],
+    lessonSlugs: ["transformer-principle"],
+    circuit: buildCircuit((b) => transformerBench(b, { u1: 230, secondary: "load", wattmeters: false, load: 10 })),
+  }),
+  T({
+    slug: "transformer-no-load-test",
+    title: "اختبار المحول في الفراغ",
+    category: "ac",
+    summary: "الثانوي مفتوح (في الفراغ)، والأولي تحت توتره الاسمي 230 V. الواطمتر W1 يقيس الضياعات الحديدية.",
+    explanation: [
+      "في الفراغ لا يمر تيار في الثانوي (I2 = 0)، فلا ضياعات بمفعول جول في الثانوي. في الأولي يمر تيار صغير I10 يمغنط النواة.",
+      "يعطي هذا الاختبار نسبة التحويل m = U20 / U1.",
+      "الاستطاعة التي يقيسها الواطمتر في الفراغ P10 تساوي تقريبًا الضياعات الحديدية Pfer (ضياعات التيارات الإعصارية والتخلف المغناطيسي في النواة). هنا Pfer = U1² / Rf = 230² / 20 kΩ، أي حوالي 2.6 W.",
+      "الضياعات الحديدية تتعلق بالتوتر U1 والتواتر، لا بالحمولة: تبقى نفسها في الاستعمال العادي.",
+    ],
+    tryThis: [
+      "احسب m = U20 / U1 من قراءتي V1 و V2.",
+      "قارن P10 بقراءة W1 وبـ U1² / Rf.",
+      "احسب معامل الاستطاعة في الفراغ cos φ10 = P10 / (U1 × I10). لماذا هو صغير؟",
+    ],
+    lessonSlugs: ["transformer-tests"],
+    circuit: buildCircuit((b) => transformerBench(b, { u1: 230, secondary: "open", wattmeters: true })),
+  }),
+  T({
+    slug: "transformer-short-circuit-test",
+    title: "اختبار المحول في القصر (تحت توتر منخفض)",
+    category: "ac",
+    summary:
+      "الثانوي مقصور بالأمبيرمتر A2، والأولي تحت توتر منخفض U1cc = 20 V فقط حتى يمر في الثانوي تقريبًا تياره الاسمي. W1 يقيس الضياعات بمفعول جول.",
+    explanation: [
+      "لا يُقصر الثانوي أبدًا تحت التوتر الاسمي: يصبح التيار كبيرًا جدًا. نخفض U1 حتى يبلغ I2cc التيار الاسمي (هنا حوالي 5.5 A).",
+      "بتوتر منخفض تصبح الضياعات الحديدية مهملة (هنا 20² / 20 kΩ = 0.02 W). فالاستطاعة P1cc التي يقيسها الواطمتر تساوي تقريبًا الضياعات بمفعول جول PJ = Rs × I2cc².",
+      "من هذا الاختبار نحسب عناصر نموذج كاب المرجعة إلى الثانوي: Rs = P1cc / I2cc²، و Zs = m × U1cc / I2cc، و Xs = √(Zs² − Rs²).",
+    ],
+    tryThis: [
+      "احسب Rs و Zs و Xs من قراءات W1 و A2 و V1، وقارنها بخصائص المحول (Rs = 0.2 Ω و Xs = 0.3 Ω).",
+      "اجعل U1cc = 40 V: كيف تتغير P1cc؟ (التيار يتضاعف فتتضاعف الضياعات أربع مرات).",
+    ],
+    lessonSlugs: ["transformer-tests"],
+    circuit: buildCircuit((b) => transformerBench(b, { u1: 20, secondary: "short", wattmeters: true })),
+  }),
+  T({
+    slug: "transformer-load-efficiency",
+    title: "المحول في الحمولة: هبوط التوتر والمردود",
+    category: "ac",
+    summary:
+      "المحول يغذي حمولة مقاومية RL = 4 Ω (تقريبًا تياره الاسمي). W1 و W2 يقيسان الاستطاعتين، فالمردود η = P2 / P1. افتح K لتقيس U20.",
+    explanation: [
+      "في الحمولة يكون U2 أصغر من U20: هبوط التوتر ΔU = U20 − U2 يسببه Rs و Xs. العلاقة التقريبية: ΔU ≈ Rs × I2 × cos φ2 + Xs × I2 × sin φ2. مع حمولة مقاومية cos φ2 = 1 فـ ΔU ≈ Rs × I2.",
+      "حصيلة الاستطاعات: P1 = P2 + Pfer + PJ، حيث Pfer الضياعات الحديدية (من اختبار الفراغ) و PJ = Rs × I2² الضياعات بمفعول جول (من اختبار القصر).",
+      "المردود η = P2 / P1 = P2 / (P2 + Pfer + PJ). هنا حوالي 93 %.",
+      "يكون المردود أعظميًا عندما تتساوى الضياعات بمفعول جول والضياعات الحديدية.",
+    ],
+    tryThis: [
+      "احسب ΔU = U20 − U2 (افتح K لتقرأ U20)، وقارنه بالعلاقة التقريبية.",
+      "تحقق من حصيلة الاستطاعات P1 = P2 + Pfer + Rs × I2².",
+      "غيّر RL (2 Ω، 8 Ω، 16 Ω) وسجل المردود في كل مرة: متى يكون أعظميًا؟",
+    ],
+    lessonSlugs: ["transformer-efficiency"],
+    circuit: buildCircuit((b) => transformerBench(b, { u1: 230, secondary: "load", wattmeters: true })),
   }),
   T({
     slug: "register-d-flipflops",

@@ -131,6 +131,30 @@ function Measurements({ kind, result }: { kind: CircuitComponent["kind"]; result
     ];
     hint = m.mode === "on" ? "VGS > Vth: القناة مفتوحة، فيمر التيار بين D و S. البوابة لا تأخذ تيارًا." : "VGS < Vth: لا قناة بين D و S.";
   }
+  if (result.transformer) {
+    const t = result.transformer;
+    rows = [
+      ["U1", formatSI(Math.abs(t.u1), "V")],
+      ["I1", formatSI(Math.abs(t.i1), "A")],
+      ["P1", formatSI(t.p1, "W")],
+      ["U2", formatSI(Math.abs(t.u2), "V")],
+      ["I2", formatSI(Math.abs(t.i2), "A")],
+      ["P2", formatSI(t.p2, "W")],
+    ];
+    if (t.u1 > 0) rows.push(["U2 / U1", (Math.abs(t.u2) / Math.abs(t.u1)).toFixed(3)]);
+    if (t.p1 > 1e-6 && t.p2 > 1e-6) rows.push(["المردود η = P2 / P1", `${((t.p2 / t.p1) * 100).toFixed(1)}%`]);
+    hint = "القيم المنتجة والاستطاعات الفعالة على آخر دور كامل. الضياعات: P1 − P2 = ضياعات حديدية (Rf) + ضياعات بمفعول جول (Rs).";
+  }
+  if (result.wattmeter) {
+    const w = result.wattmeter;
+    rows = [
+      ["الاستطاعة الفعالة P", formatSI(w.p, "W")],
+      ["الاستطاعة الظاهرية S = U × I", formatSI(w.s, "VA")],
+      ["معامل الاستطاعة cos φ = P / S", w.cosPhi.toFixed(3)],
+      ["U", formatSI(w.u, "V")],
+      ["I", formatSI(w.i, "A")],
+    ];
+  }
   if (result.relay) {
     const r = result.relay;
     rows = [
