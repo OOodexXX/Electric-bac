@@ -53,6 +53,23 @@ export type Handler = {
   result: (c: CircuitComponent, t: number[], mode: SwitchingMode, V: Volts) => { result: ComponentResult; warnings: Issue[] };
 };
 
+// أسماء الحالات كما تظهر للطالب (بطاقة على اللوحة ولوحة الخصائص).
+export const MODE_LABELS: Record<SwitchingMode, string> = {
+  on: "مار",
+  off: "محصور",
+  breakdown: "منطقة زينر",
+  active: "خطي",
+  saturated: "مشبع",
+  open: "مفتوح",
+  closed: "مغلق",
+};
+// قيمة البطاقة: 1 للحالة الموصلة، 0 للحالة المحصورة.
+const stateReading = (mode: SwitchingMode) => ({
+  value: mode === "off" || mode === "open" ? 0 : 1,
+  unit: "",
+  text: MODE_LABELS[mode],
+});
+
 const clean = (v: number) => (Math.abs(v) < I_TOL ? 0 : v);
 const cleanV = (v: number) => (Math.abs(v) < 1e-3 ? 0 : v);
 const num = (c: CircuitComponent, key: string) => c.props[key] as number;
@@ -92,7 +109,10 @@ const diode: Handler = {
     current = clean(current);
     const voltage = cleanV(u);
     // ثنائي «مار» في فرع معزول لا يمر فيه تيار: نعرضه محصورًا، فالحالتان متكافئتان هنا.
-    const result: ComponentResult = { current, voltage, power: voltage * current, diode: { mode: current === 0 ? "off" : (mode as DiodeMode) } };
+    const shown: DiodeMode = current === 0 ? "off" : (mode as DiodeMode);
+    const result: ComponentResult = { current, voltage, power: voltage * current, diode: { mode: shown } };
+    // الـ LED يُظهر حالته بإضاءته؛ الثنائيات الأخرى ببطاقة.
+    if (c.kind !== "led") result.reading = stateReading(shown);
     const warnings: Issue[] = [];
     if (c.kind === "led") {
       const rated = num(c, "ratedCurrent");
@@ -173,6 +193,7 @@ const bjt: Handler = {
       voltage: vce,
       power: vce * IC + vbe * IB,
       transistor: { mode: shownMode, ib: IB, ic: IC, vbe, vce, beta },
+      reading: stateReading(shownMode),
     };
     const warnings: Issue[] = [];
     if (Math.abs(IC) > num(c, "maxCurrent")) {
@@ -210,6 +231,7 @@ const mosfet: Handler = {
       voltage: vds,
       power: vds * id,
       mosfet: { mode: mode as MosfetMode, vgs: cleanV(V(g) - V(src)), id, vds, vth: num(c, "vth") },
+      reading: stateReading(mode),
     };
     const warnings: Issue[] = [];
     if (Math.abs(id) > num(c, "maxCurrent")) {
@@ -253,6 +275,7 @@ const relay: Handler = {
       voltage,
       power: voltage * current,
       relay: { closed: mode === "closed", coilCurrent: current, pullIn: RELAY_PULL_IN * ratedCoilCurrent(c) },
+      reading: stateReading(mode),
     };
     const warnings: Issue[] = [];
     if (Math.abs(contact) > CONTACT_MAX_CURRENT) {

@@ -50,7 +50,7 @@ describe("template library", () => {
     const run = runCircuit(t.circuit);
     expect(run.result.ok, JSON.stringify(!run.result.ok && run.result.errors)).toBe(true);
     if (run.result.ok) {
-      const bad = run.result.warnings.filter((w) => w.code === "logic-floating" || w.code === "shorted-component" || w.code === "timer-floating" || w.code === "timer-supply" || w.code.startsWith("bridge-"));
+      const bad = run.result.warnings.filter((w) => w.code === "logic-floating" || w.code === "shorted-component" || w.code === "timer-floating" || w.code === "timer-supply" || w.code.startsWith("bridge-") || w.code === "control-floating");
       expect(bad.map((w) => w.message)).toEqual([]);
     }
   });
@@ -278,4 +278,67 @@ describe("counting-timer-ne555", () => {
     expect(done).toBeDefined();
     expect(done!.t - 7.2).toBeGreaterThan(4 * period);
   }, 30_000);
+});
+
+describe("diode and transistor templates", () => {
+  const dc = (c: Circuit) => {
+    const r = simulate(c, { state: EMPTY_DC_STATE, dt: 1e-3 });
+    if (!r.ok) throw new Error(r.errors[0].message);
+    return r;
+  };
+  const close = (c: Circuit, ...labels: string[]) => labels.reduce((x, l) => setProp(x, idOf(x, l), "closed", true), c);
+
+  it("led-resistor: R = (5 − 2) / 20 mA = 150 Ω gives the rated current", () => {
+    const c = close(circuitOf("led-resistor"), "K");
+    const led = dc(c).components[idOf(c, "LED")];
+    expect(led.current).toBeCloseTo(0.02, 5);
+    expect(led.brightness).toBeCloseTo(1, 2);
+    expect(dc(circuitOf("led-resistor")).components[idOf(c, "LED")].current).toBe(0);
+  });
+
+  it("transistor-switch: blocked with K open, saturated with K closed", () => {
+    const open = circuitOf("transistor-switch");
+    expect(dc(open).components[idOf(open, "T")].transistor!.mode).toBe("off");
+    const c = close(open, "K");
+    const r = dc(c);
+    expect(r.components[idOf(c, "T")].transistor!.mode).toBe("saturated");
+    expect(r.components[idOf(c, "T")].transistor!.ib).toBeCloseTo(11.3 / 10_000, 6);
+    expect(r.components[idOf(c, "H")].brightness).toBeGreaterThan(0.9);
+    // RB = 47 kΩ: خطي، والمصباح خافت (كما في «جرّب بنفسك»).
+    const weak = setProp(c, idOf(c, "RB"), "resistance", 47_000);
+    expect(dc(weak).components[idOf(c, "T")].transistor!.mode).toBe("active");
+  });
+
+  it("darlington-vs-npn: same 1 MΩ base resistor, only the Darlington lights its lamp", () => {
+    const c = close(circuitOf("darlington-vs-npn"), "K1", "K2");
+    const r = dc(c);
+    expect(r.components[idOf(c, "T1")].transistor!.ic).toBeCloseTo(100 * (11.3 / 1e6), 6);
+    expect(r.components[idOf(c, "H1")].brightness).toBeLessThan(0.01);
+    expect(r.components[idOf(c, "T2")].transistor!.mode).toBe("saturated");
+    // VCEsat للدارلنغتون حوالي 0.9 V: يأخذ المصباح 11.1 V فقط.
+    expect(r.components[idOf(c, "H2")].brightness).toBeCloseTo(((12 - 0.9) / 12) ** 2, 2);
+  });
+
+  it("mosfet-switch: VGS ≈ 10.9 V turns it on (≈ 0.42 A); RGS turns it off when K opens", () => {
+    const c = close(circuitOf("mosfet-switch"), "K");
+    const r = dc(c);
+    expect(r.components[idOf(c, "T")].mosfet!.vgs).toBeCloseTo((12 * 100) / 110, 2);
+    expect(r.components[idOf(c, "H")].current).toBeCloseTo(12 / ((12 * 12) / 5 + 0.1), 3);
+    const open = circuitOf("mosfet-switch");
+    expect(dc(open).components[idOf(open, "T")].mosfet!.mode).toBe("off");
+  });
+
+  it("power-interface-relay: COM = 1 saturates T, pulls in KA and lights H; COM = 0 releases it", () => {
+    const c = circuitOf("power-interface-relay");
+    const on = simulateMixed(setProp(c, idOf(c, "COM"), "high", true), EMPTY_MIXED_STATE, 1e-3, 1e-3) as MixedOk;
+    expect(on.ok).toBe(true);
+    expect(on.components[idOf(c, "T")].transistor!.mode).toBe("saturated");
+    expect(on.components[idOf(c, "KA")].relay!.closed).toBe(true);
+    expect(on.components[idOf(c, "H")].brightness).toBeGreaterThan(0.9);
+    expect(on.components[idOf(c, "D")].diode!.mode).toBe("off");
+    expect(on.warnings.map((w) => w.code)).not.toContain("bridge-overload");
+    const off = simulateMixed(c, on.state, 2e-3, 1e-3) as MixedOk;
+    expect(off.components[idOf(c, "KA")].relay!.closed).toBe(false);
+    expect(off.components[idOf(c, "H")].current).toBe(0);
+  });
 });

@@ -15,7 +15,7 @@ Reference docs:
 
 ## Where we left off (update this section at the end of every task)
 
-Last updated 2026-10-24 (after diodes/transistors stage 2: transistors and relay in the engine). Everything below is committed on `main`.
+Last updated 2026-10-24 (after diodes/transistors stage 3: lab display and templates; the diodes/transistors task is complete). Everything below is committed on `main`.
 
 - **Done:**
   - Site skeleton and navigation.
@@ -23,14 +23,13 @@ Last updated 2026-10-24 (after diodes/transistors stage 2: transistors and relay
   - Lab: editor with 48 elements; DC engine with electron/current animation; capacitor and inductor over time (RC/RL) with voltage/current curves; logic engine with clock, flip-flops, counters, registers and a timing diagram. The time and flow panels are collapsible.
   - NE555 (sessions 5, 6, 14): a behavioral model in the DC engine, tested against the astable and monostable formulas. In the lab it runs in time, its OUT is plotted, and an internals panel is shown. High frequencies are not supported.
   - Mixed logic + electrical circuits: the engine bridge (`mixed.ts`, tested) runs in the lab. Logic is 5 V only and logic elements have no supply pins. In the browser, a mixed circuit's simulated time runs at about 80 % of real time (≈ 0.5 ms per step against a 1 ms budget), so values stay correct but the clock looks slower.
-  - 19 circuit templates linked to lessons, in a «المؤجلات و NE555» category: RC charge/discharge (session 12), NE555 astable (5, 6) and monostable (5, 14), and the counting timer «مؤجلة بالعد» (13, a mixed circuit).
+  - 24 circuit templates linked to lessons:
+    - «المؤجلات و NE555»: RC charge/discharge (session 12), NE555 astable (5, 6) and monostable (5, 14), and the counting timer «مؤجلة بالعد» (13, a mixed circuit).
+    - «الثنائيات والترانزستورات»: LED + protection resistor, transistor switch (64), Darlington vs NPN (67), MOSFET switch (66), and a power interface logic → NPN → relay → lamp (64, mixed).
   - Real 404s for unknown curriculum URLs.
-  - Diodes, LED, Zener, NPN, Darlington, N-MOSFET and the relay in the DC engine (stages 1–2 of 3, tested in `diodes.test.ts` and `transistors.test.ts`). They can already be placed in the lab, and their values show in the properties panel, but the lab doesn't draw LED glow or element state yet (stage 3).
-- **In progress: diodes and transistors**, plan approved by the owner in three stages (default threshold 0.7 V; the owner may ask for 0.6 V):
-  - Stage 3 (next): in the lab, draw LED glow, diode and transistor state, IB/IC/VCE and an ideal-model note. Draft templates: LED with a protection resistor, a transistor switch (session 64), Darlington (67), MOSFET (66), and a power interface (logic output → transistor → relay → lamp).
-  - Out of scope: AC (rectifiers, transformer, thyristor, triac, class B), op-amps.
+  - Diodes, LED, Zener, NPN, Darlington, N-MOSFET and the relay (default threshold 0.7 V; the owner may ask for 0.6 V), tested in `diodes.test.ts` and `transistors.test.ts`. In the lab: LED glow, a state badge on each element, the relay contact drawn closed when energized, the values in the properties panel and an ideal-model note. AC (rectifiers, transformer, thyristor, triac, class B) and op-amps are not done.
 - **Waiting on the owner:**
-  - Review the template explanations (all `draft`, including the three NE555 templates) and the French terms in `draft-data.ts`.
+  - Review the template explanations (all `draft`, including the NE555 and the five electronics templates) and the French terms in `draft-data.ts`.
   - Prepare lesson content (don't write lesson text unless asked).
   - Answer the open questions on Bac factory videos in `docs/decisions.md` (GRAFCET highlighting, fault scenarios, who makes the videos).
 - **Candidate next tasks** after that. Propose one, then wait for the owner's choice:
@@ -83,6 +82,13 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
     - `solveAll` solves, then flips the single most violating element and repeats. Flipping one at a time avoids cycles. The 555 latch loop calls `solveAll`. Not settling warns `diode-unstable`.
     - A floating base or gate warns `control-floating`.
     - Tests: a hand-calculated result can differ by about 1 µA because every wire has 1e-4 Ω, so use 5 digits, not 6.
+    - In the lab:
+      - Every handler result carries a `reading` with the Arabic state (`MODE_LABELS`), shown as the badge under the element. The LED has no badge; it glows red from `brightness`.
+      - `PlacedComponent` passes a computed `energized` prop to the relay symbol, which draws the contact closed. It's not a saved prop.
+      - `Measurements` in `PropertiesPanel` shows IB, IC, β·IB, VBE and VCE (transistor), VGS, Vth, ID and VDS (MOSFET), and the coil current and pull-in current (relay), each with a hint sentence.
+      - The status bar adds `SWITCHING_NOTE` whenever the circuit has one of these elements.
+    - Electronics templates use `switchStages` in `templates/index.ts` (a switch K, RB, the transistor at (bx, 10) and a lamp in the collector, with rails at y = 1 and 14). The Darlington saturates at VCE ≈ 0.9 V, so its lamp is a little dimmer, and the explanation says so.
+- Don't run `prettier` on project files: the project has no Prettier config, and it rewrites whole files in a different style.
   - NE555 in the editor: `isDynamic` (capacitor, inductor, timer555) makes a DC circuit run in time, and `advanceTo` steps with `stepTransient`. `AnalogChart` plots each timer's OUT as «U1 OUT». `TimerInternals.tsx` shows the comparators (with the compared voltages, from `TimerInternals.voltages`), RST, Q, OUT and DIS in the right-hand aside while running. When a 555 is present, the status bar appends `TIMER_NOTE` (the ideal assumptions). Chart samples are taken once per 50 ms tick, so fast edges look slanted. A quick push-button click can start and end between two ticks, so `release` keeps the button pressed (`pendingRelease`) until simulated time has advanced past the press (`pressedAt`). Otherwise a short press would never trigger the monostable.
   - NE555 templates (`timerSkeleton` in `templates/index.ts`): the 555 sits at (26, 9), rails are y = 1 / 19, there is 10 nF on CV and a 12 V / 1.2 W lamp on OUT (100 mA, under the 555's 200 mA). Some wires cross without connecting (RST over OUT, the TRIG/THR node over DIS), which the layout can't avoid. `templates.test.ts` checks frequency, tH/tL, the 4–8 V swing, the monostable pulse (1.1 RC) and that holding the button keeps OUT high.
   - `counting-timer-ne555` (session 13) doesn't use `timerSkeleton`. It has a 555 at 5 V driving `counter4`. An AND gate detects N = 5 (Q0 · Q2) and lights FIN. A reversed NOT gate drives RST, which stops the clock, so N holds at 5. RAZ (the counter's R) restarts. Its tests run 8–14 simulated seconds, so they carry a 30 s timeout.

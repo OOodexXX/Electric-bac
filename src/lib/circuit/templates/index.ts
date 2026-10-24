@@ -14,13 +14,39 @@ import { buildCircuit, type Builder } from "./build";
 //   عنصر بطرفين: (x-2,y) و (x+2,y) — مولد: + يسارًا و − يمينًا
 //   NE555: TRIG (x-4,y-2) THR (x-4,y) DIS (x-4,y+2) — OUT (x+4,y-2) RST (x+4,y) CV (x+4,y+2) — VCC (x,y-4) GND (x,y+4)
 
-export type TemplateCategory = "sequential-logic" | "timers" | "electricity-basics";
+export type TemplateCategory = "sequential-logic" | "timers" | "electronics" | "electricity-basics";
 
 export const TEMPLATE_CATEGORIES: { id: TemplateCategory; label: string }[] = [
   { id: "sequential-logic", label: "المنطق التعاقبي" },
   { id: "timers", label: "المؤجلات و NE555" },
+  { id: "electronics", label: "الثنائيات والترانزستورات" },
   { id: "electricity-basics", label: "أساسيات الكهرباء" },
 ];
+
+// طابق تبديل: قاطعة K من خط التغذية، مقاومة القاعدة RB، الترانزستور T، ومصباح H في دارة المجمع.
+// التغذية VCC في (4, 8)، الخط العلوي y = 1 والسفلي y = 14. الترانزستور في (bx, 10):
+// القاعدة (bx−2, 10)، المجمع (bx+1, 8)، الباعث (bx+1, 12).
+// العناصر تُوضع كلها قبل الأسلاك: تدوير عنصر موصول يسحب أسلاكه معه.
+type Stage = { bx: number; kind: "npn" | "darlington"; n: string; rb: number; lampPower: number };
+function switchStages(b: Builder, stages: Stage[]) {
+  b.add("dc_source", 4, 8, { vertical: true, label: "VCC", props: { voltage: 12 } });
+  for (const s of stages) {
+    b.add("switch", s.bx - 6, 4, { vertical: true, label: `K${s.n}` });
+    b.add("resistor", s.bx - 4, 10, { label: `RB${s.n}`, props: { resistance: s.rb } });
+    b.add(s.kind, s.bx, 10, { label: `T${s.n}` });
+    b.add("lamp", s.bx + 1, 4, { vertical: true, label: `H${s.n}`, props: { ratedVoltage: 12, ratedPower: s.lampPower } });
+  }
+  const end = stages[stages.length - 1].bx + 1;
+  b.wire([4, 6], [4, 1], [end, 1]);
+  b.wire([4, 10], [4, 14], [end, 14]);
+  for (const { bx } of stages) {
+    b.wire([bx - 6, 1], [bx - 6, 2]);
+    b.wire([bx - 6, 6], [bx - 6, 10]);
+    b.wire([bx + 1, 1], [bx + 1, 2]);
+    b.wire([bx + 1, 6], [bx + 1, 8]);
+    b.wire([bx + 1, 12], [bx + 1, 14]);
+  }
+}
 
 // هيكل مشترك لدارتي NE555: المولد، خطا التغذية (y = 1) والأرضي (y = 19)، VCC و GND، RST بـ VCC،
 // مكثفة 10 nF على CV، ومصباح على المخرج. المؤقت في (26, 9).
@@ -420,6 +446,156 @@ export const TEMPLATES: CircuitTemplate[] = [
       b.add("not_gate", 28, 13, { label: "NON", reversed: true });
       b.wire([46, 8], [46, 15], [31, 15], [31, 13]);
       b.wire([25, 13], [25, 9], [24, 9]);
+    }),
+  }),
+
+  // ---------------- الثنائيات والترانزستورات ----------------
+  T({
+    slug: "led-resistor",
+    title: "الثنائي الضوئي ومقاومة الحماية",
+    category: "electronics",
+    summary: "شغّل الدارة وأغلق K: يضيء الثنائي الضوئي. مقاومة الحماية R تحدد شدته.",
+    explanation: [
+      "الثنائي الضوئي (LED) لا يمرر التيار إلا في اتجاه واحد (من A إلى K)، وعندما يمر يبقى توتره ثابتًا تقريبًا، حوالي 2 V. هذا هو توتر العتبة Vf.",
+      "لا يُوصل الثنائي مباشرة بالمولد: الشدة تصبح كبيرة جدًا فيحترق. نضع مقاومة حماية R على التسلسل، فيأخذ الثنائي Vf وتأخذ R الباقي.",
+      "قانون المقاومة: R = (E − Vf) / I. هنا E = 5 V و Vf = 2 V والشدة الاسمية I = 20 mA، فـ R = 3 / 0.02 = 150 Ω.",
+    ],
+    tryThis: [
+      "انقر على الثنائي وتحقق من قيم I و U في لوحة الخصائص: هل I = 20 mA و U = 2 V؟",
+      "اجعل R = 47 Ω: ماذا يقول التحذير؟ احسب الشدة بنفسك.",
+      "اجعل R = 470 Ω: كم تصبح نسبة الإضاءة؟",
+      "دوّر الثنائي (اقلب اتجاهه): لماذا لا يضيء؟",
+    ],
+    lessonSlugs: [],
+    circuit: buildCircuit((b) => {
+      b.add("dc_source", 4, 6, { vertical: true, label: "E", props: { voltage: 5 } });
+      b.add("switch", 8, 2, { label: "K" });
+      b.add("resistor", 14, 2, { label: "R", props: { resistance: 150 } });
+      b.add("led", 18, 5, { vertical: true, label: "LED" });
+      b.wire([4, 4], [4, 2], [6, 2]);
+      b.wire([10, 2], [12, 2]);
+      b.wire([16, 2], [18, 2], [18, 3]);
+      b.wire([18, 7], [18, 9], [4, 9], [4, 8]);
+    }),
+  }),
+  T({
+    slug: "transistor-switch",
+    title: "الترانزستور في التبديل (محصور / مشبع)",
+    category: "electronics",
+    summary: "شغّل الدارة وأغلق K: تيار صغير في القاعدة يشعل مصباحًا في دارة المجمع. انقر على الترانزستور لترى IB و IC و VCE.",
+    explanation: [
+      "عندما تكون K مفتوحة لا يمر تيار في القاعدة (IB = 0)، فالترانزستور محصور: IC = 0 والمصباح منطفئ. يتصرف كقاطعة مفتوحة بين C و E.",
+      "عندما تُغلق K: IB = (12 − 0.7) / 10 kΩ، أي حوالي 1.1 mA. لو كان خطيًا لكان IC = β × IB = 113 mA، لكن المصباح لا يأخذ أكثر من حوالي 98 mA.",
+      "لذلك الترانزستور مشبع: VCE ≈ 0.2 V، ويأخذ المصباح كل التوتر تقريبًا. يتصرف كقاطعة مغلقة. شرط الإشباع: IB > IC / β.",
+      "هذا مبدأ تضخيم الاستطاعة: تيار قاعدة حوالي 1 mA يتحكم في تيار حوالي 100 mA، أي في استطاعة 1.2 W.",
+    ],
+    tryThis: [
+      "اجعل RB = 47 kΩ: الترانزستور يصبح خطيًا، والمصباح خافتًا. تحقق من أن IC = β × IB.",
+      "احسب أكبر قيمة لـ RB تبقي الترانزستور مشبعًا: RB < (12 − 0.7) × β / IC.",
+      "قارن الاستطاعة في القاعدة (VBE × IB) بالاستطاعة في المصباح.",
+    ],
+    lessonSlugs: ["power-amplification-principle"],
+    circuit: buildCircuit((b) => switchStages(b, [{ bx: 14, kind: "npn", n: "", rb: 10_000, lampPower: 1.2 }])),
+  }),
+  T({
+    slug: "darlington-vs-npn",
+    title: "تركيب دارلنغتون مقارنة بترانزستور واحد",
+    category: "electronics",
+    summary: "طابقان متماثلان بمقاومة قاعدة كبيرة (1 MΩ): الأول بترانزستور NPN، والثاني بتركيب دارلنغتون. أغلق K1 و K2 وقارن.",
+    explanation: [
+      "مع RB = 1 MΩ تيار القاعدة صغير جدًا، حوالي 11 µA. هذا يحدث مثلًا عندما يأتي التحكم من ملتقط ضعيف.",
+      "مع ترانزستور واحد (β = 100): IC = β × IB، أي حوالي 1.1 mA فقط، والمصباح H1 لا يضيء.",
+      "تركيب دارلنغتون ترانزستوران: باعث الأول يغذي قاعدة الثاني، فمعامل التضخيم الكلي β = β1 × β2 = 100 × 100 = 10 000، و VBE = 0.7 + 0.7 = 1.4 V.",
+      "مع دارلنغتون: β × IB أكبر من 100 mA، فيتشبع الطابق ويضيء H2. هذا هو تضخيم التيار.",
+      "ثمن ذلك: توتر الإشباع أكبر (VCE ≈ 0.9 V بدل 0.2 V)، لأن الترانزستور الثاني لا يتشبع كليًا. لذلك يضيء H2 أقل قليلًا من مصباح يقوده ترانزستور واحد مشبع.",
+    ],
+    tryThis: [
+      "انقر على T1 ثم على T2 وقارن IB و IC و β في كل منهما.",
+      "ما أكبر قيمة لـ RB2 تبقي T2 مشبعًا؟",
+      "كم يجب أن تكون RB1 حتى يتشبع T1 أيضًا؟",
+    ],
+    lessonSlugs: ["darlington"],
+    circuit: buildCircuit((b) =>
+      switchStages(b, [
+        { bx: 14, kind: "npn", n: "1", rb: 1e6, lampPower: 1.2 },
+        { bx: 28, kind: "darlington", n: "2", rb: 1e6, lampPower: 1.2 },
+      ]),
+    ),
+  }),
+  T({
+    slug: "mosfet-switch",
+    title: "الترانزستور MOSFET بقناة N في التبديل",
+    category: "electronics",
+    summary: "أغلق K: توتر البوابة يفتح القناة بين D و S فيشتعل مصباح 5 W. انقر على الترانزستور لترى VGS و ID.",
+    explanation: [
+      "MOSFET بقناة N (تعزيز): يتحكم فيه التوتر VGS بين البوابة G والمنبع S، لا التيار. البوابة معزولة فلا يدخلها تيار.",
+      "إذا كان VGS أقل من العتبة Vth (هنا 2 V) فلا قناة بين D و S: الترانزستور محصور. إذا تجاوزها تتكون القناة فيصبح كقاطعة مغلقة مقاومتها RDSon صغيرة جدًا.",
+      "عند إغلاق K يعطي المجزئ RG و RGS للبوابة VGS = 12 × 100 / 110، أي حوالي 10.9 V، فيمر في المصباح حوالي 0.42 A.",
+      "عند فتح K تفرغ RGS البوابة إلى 0 V فيُحصر الترانزستور. بدونها تبقى البوابة دون توتر محدد.",
+    ],
+    tryThis: [
+      "قارن شدة المرور في RG (من أجل المجزئ فقط) بالتيار ID في المصباح.",
+      "اجعل Vth = 12 V في خصائص الترانزستور: لماذا لا يشتعل المصباح؟",
+      "استبدل في ذهنك MOSFET بترانزستور NPN: كم يجب أن يكون IB لإشعال المصباح نفسه؟",
+    ],
+    lessonSlugs: ["mosfet"],
+    circuit: buildCircuit((b) => {
+      const bx = 16;
+      b.add("dc_source", 4, 8, { vertical: true, label: "VCC", props: { voltage: 12 } });
+      b.add("switch", bx - 8, 4, { vertical: true, label: "K" });
+      b.add("resistor", bx - 6, 10, { label: "RG", props: { resistance: 10_000 } });
+      b.add("resistor", bx - 3, 12, { vertical: true, label: "RGS", props: { resistance: 100_000 } });
+      b.add("nmos", bx, 10, { label: "T" });
+      b.add("lamp", bx + 1, 4, { vertical: true, label: "H", props: { ratedVoltage: 12, ratedPower: 5 } });
+      b.wire([4, 6], [4, 1], [bx + 1, 1]);
+      b.wire([4, 10], [4, 14], [bx + 1, 14]);
+      b.wire([bx - 8, 1], [bx - 8, 2]);
+      b.wire([bx - 8, 6], [bx - 8, 10]);
+      b.wire([bx - 4, 10], [bx - 2, 10]);
+      b.wire([bx + 1, 1], [bx + 1, 2]);
+      b.wire([bx + 1, 6], [bx + 1, 8]);
+      b.wire([bx + 1, 12], [bx + 1, 14]);
+    }),
+  }),
+  T({
+    slug: "power-interface-relay",
+    title: "واجهة استطاعة: مخرج منطقي ← ترانزستور ← مرحل ← مصباح",
+    category: "electronics",
+    summary:
+      "دارة مختلطة: انقر على المدخل المنطقي COM لتغيير قيمته. عند 1 يتشبع الترانزستور، فتُجذب وشيعة المرحل KA ويُغلق تماسه فيشتعل مصباح 5 W.",
+    explanation: [
+      "المخرج المنطقي لا يعطي إلا حوالي 20 mA، والمصباح يحتاج 0.42 A. لذلك لا يُوصل به مباشرة: نحتاج واجهة استطاعة.",
+      "عند COM = 1 (5 V): IB = (5 − 0.7) / 4.7 kΩ، أي حوالي 0.9 mA، فيتشبع الترانزستور ويمر في وشيعة المرحل حوالي 30 mA.",
+      "المرحل يعزل الدارتين: الوشيعة في دارة التحكم، والتماس 13–14 في دارة الاستطاعة. عند جذب الوشيعة يُغلق التماس فيشتعل المصباح.",
+      "الثنائي D على أطراف الوشيعة (ثنائي العجلة الحرة) يحمي الترانزستور من التوتر الزائد عند قطع تيار الوشيعة. الوشيعة هنا مثالية بلا تحريض، فيبقى D محصورًا في المحاكاة.",
+    ],
+    tryThis: [
+      "انقر على الترانزستور ثم على المرحل وتابع IB و IC وشدة الوشيعة عند COM = 0 ثم COM = 1.",
+      "اجعل RB = 470 kΩ: هل تكفي شدة الوشيعة لإغلاق التماس؟",
+      "صِل المصباح مباشرة بالمدخل COM: ماذا يقول التحذير؟",
+    ],
+    lessonSlugs: ["power-amplification-principle"],
+    circuit: buildCircuit((b) => {
+      // الترانزستور في (14, 10): B (12,10)، C (15,8)، E (15,12). المرحل في (18, 5): A1 (15,4)، A2 (15,6)، 13 (21,4)، 14 (21,6).
+      b.add("dc_source", 2, 7, { vertical: true, label: "VCC", props: { voltage: 12 } });
+      b.add("logic_input", 6, 10, { label: "COM" });
+      b.add("resistor", 10, 10, { label: "RB", props: { resistance: 4700 } });
+      b.add("npn", 14, 10, { label: "T" });
+      b.add("relay", 18, 5, { label: "KA" });
+      // ثنائي العجلة الحرة: عمودي ومُدار، K في الأعلى (جهة VCC).
+      b.add("diode", 13, 5, { vertical: true, reversed: true, label: "D" });
+      b.add("lamp", 21, 9, { vertical: true, label: "H", props: { ratedVoltage: 12, ratedPower: 5 } });
+      b.add("ground", 8, 14);
+      b.wire([2, 5], [2, 1], [21, 1]);
+      b.wire([2, 9], [2, 14], [21, 14]);
+      b.wire([15, 1], [15, 4]);
+      b.wire([15, 6], [15, 8]);
+      b.wire([13, 3], [15, 3]);
+      b.wire([13, 7], [15, 7]);
+      b.wire([21, 1], [21, 4]);
+      b.wire([21, 6], [21, 7]);
+      b.wire([21, 11], [21, 14]);
+      b.wire([15, 12], [15, 14]);
     }),
   }),
   T({

@@ -4,6 +4,8 @@ import { useState } from "react";
 import { getDef, type PropDef } from "@/lib/circuit/catalog";
 import type { CircuitComponent, PropValue } from "@/lib/circuit/model";
 import type { ComponentResult } from "@/lib/circuit/simulate";
+import { MODE_LABELS } from "@/lib/circuit/switching";
+import { BidiText } from "@/components/BidiText";
 import { formatSI, parseSI } from "@/lib/circuit/units";
 
 export type Selection = { type: "component" | "wire"; id: string } | null;
@@ -93,23 +95,70 @@ function Measurements({ kind, result }: { kind: CircuitComponent["kind"]; result
   }
   // للمولد: نعرض الشدة التي يعطيها (الخارجة من القطب +) والاستطاعة التي يقدمها.
   const isSource = kind === "dc_source";
-  const rows: [string, string][] = [
+  let rows: [string, string][] = [
     ["الشدة I", formatSI(Math.abs(result.current), "A")],
     ["التوتر U", formatSI(Math.abs(result.voltage), "V")],
     [isSource ? "الاستطاعة المقدمة P" : "الاستطاعة الممتصة P", formatSI(Math.abs(result.power), "W")],
   ];
+  // العناصر غير الخطية: حالتها والمقادير التي تحددها، مع جملة تشرح الحالة.
+  let hint: string | null = null;
+  if (result.diode) rows.unshift(["الحالة", MODE_LABELS[result.diode.mode]]);
+  if (result.transistor) {
+    const t = result.transistor;
+    rows = [
+      ["الحالة", MODE_LABELS[t.mode]],
+      ["IB", formatSI(t.ib, "A")],
+      ["IC", formatSI(t.ic, "A")],
+      ["β × IB", formatSI(t.beta * t.ib, "A")],
+      ["VBE", formatSI(t.vbe, "V")],
+      ["VCE", formatSI(t.vce, "V")],
+    ];
+    hint =
+      t.mode === "off"
+        ? "VBE أقل من العتبة: لا يمر تيار في القاعدة، فلا يمر في المجمع."
+        : t.mode === "active"
+          ? "المنطقة الخطية: IC = β × IB."
+          : "مشبع: β × IB أكبر من التيار الذي تسمح به الحمولة، فتحدد الحمولة IC و VCE ≈ VCEsat. شرط الإشباع: IB > IC / β.";
+  }
+  if (result.mosfet) {
+    const m = result.mosfet;
+    rows = [
+      ["الحالة", MODE_LABELS[m.mode]],
+      ["VGS", formatSI(m.vgs, "V")],
+      ["عتبة Vth", formatSI(m.vth, "V")],
+      ["ID", formatSI(m.id, "A")],
+      ["VDS", formatSI(m.vds, "V")],
+    ];
+    hint = m.mode === "on" ? "VGS > Vth: القناة مفتوحة، فيمر التيار بين D و S. البوابة لا تأخذ تيارًا." : "VGS < Vth: لا قناة بين D و S.";
+  }
+  if (result.relay) {
+    const r = result.relay;
+    rows = [
+      ["التماس", MODE_LABELS[r.closed ? "closed" : "open"]],
+      ["شدة الوشيعة", formatSI(Math.abs(r.coilCurrent), "A")],
+      ["شدة الإغلاق", formatSI(r.pullIn, "A")],
+      ["توتر الوشيعة", formatSI(Math.abs(result.voltage), "V")],
+    ];
+  }
   if (result.brightness !== undefined) rows.push(["نسبة الإضاءة", `${Math.round(result.brightness * 100)}%`]);
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border border-ok/30 bg-ok-soft px-3 py-2 text-sm">
-      {rows.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-muted">{k}</dt>
-          <dd dir="ltr" className="text-end font-mono font-semibold">
-            {v}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border border-ok/30 bg-ok-soft px-3 py-2 text-sm">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-muted">{k}</dt>
+            <dd dir="ltr" className="text-end font-mono font-semibold">
+              {v}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {hint && (
+        <p className="mt-2 text-xs text-muted">
+          <BidiText text={hint} />
+        </p>
+      )}
+    </>
   );
 }
 

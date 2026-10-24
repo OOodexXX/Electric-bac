@@ -23,6 +23,7 @@ import {
   type LogicValue,
 } from "@/lib/circuit/logic";
 import { simulateMixed, type MixedState } from "@/lib/circuit/mixed";
+import { SWITCHING } from "@/lib/circuit/switching";
 import { isMixedCircuit, runCircuit } from "@/lib/circuit/run";
 import { EMPTY_DC_STATE, stepTransient, type ComponentResult, type DcState, type Issue } from "@/lib/circuit/simulate";
 import { parseCircuit, serializeCircuit, STORAGE_KEY } from "@/lib/circuit/storage";
@@ -166,6 +167,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   const [analogSamples, setAnalogSamples] = useState<AnalogSample[]>([]);
   const hasDynamic = useMemo(() => live.components.some((c) => isDynamic(c.kind)), [live]);
   const hasTimer = useMemo(() => live.components.some((c) => c.kind === "timer555"), [live]);
+  const hasSwitching = useMemo(() => live.components.some((c) => SWITCHING[c.kind]), [live]);
   // دارة تجمع عناصر منطقية وكهربائية: المحركان معًا عبر الجسر (mixed.ts)، والزمن يجري دائمًا.
   const mixedCircuit = useMemo(() => isMixedCircuit(live), [live]);
   const run = useMemo(
@@ -722,7 +724,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
             <StatusBar
               ok={run.result.ok}
               issues={run.result.ok ? run.result.warnings : [...run.result.errors, ...run.result.warnings]}
-              note={[run.engine === "logic" ? LOGIC_NOTE : DC_NOTE, hasTimer && TIMER_NOTE, isMixed && MIXED_NOTE].filter(Boolean).join(" ")}
+              note={[run.engine === "logic" ? LOGIC_NOTE : DC_NOTE, hasSwitching && SWITCHING_NOTE, hasTimer && TIMER_NOTE, isMixed && MIXED_NOTE].filter(Boolean).join(" ")}
             />
           )}
           {(isLogic || isTransient) && (
@@ -854,7 +856,11 @@ function PlacedComponent({
         {comp.kind === "lamp" && result?.brightness !== undefined && result.brightness > 0.001 && (
           <circle r={22} fill="#facc15" stroke="none" opacity={Math.min(1, 0.15 + 0.75 * Math.sqrt(result.brightness))} />
         )}
-        <ComponentSymbol kind={comp.kind} props={comp.props} />
+        {comp.kind === "led" && result?.brightness !== undefined && result.brightness > 0.001 && (
+          <circle r={18} fill="#ef4444" stroke="none" opacity={Math.min(0.9, 0.2 + 0.7 * Math.sqrt(result.brightness))} />
+        )}
+        {/* تماس المرحل يُرسم مغلقًا عندما تجذبه الوشيعة (حالة محسوبة، لا خاصية يغيرها الطالب). */}
+        <ComponentSymbol kind={comp.kind} props={comp.kind === "relay" ? { ...comp.props, energized: result?.relay?.closed === true } : comp.props} />
         {comp.kind === "logic_probe" && result?.logic === 1 && (
           <circle r={11} fill="#22c55e" stroke="none" opacity={0.75} pointerEvents="none" />
         )}
@@ -1017,6 +1023,8 @@ const DC_NOTE =
   "نموذج مثالي: مولد بلا مقاومة داخلية، أسلاك بلا مقاومة، فولطمتر بمقاومة لانهائية، ومصباح بمقاومة ثابتة. انقر على عنصر لترى الشدة والتوتر فيه، وانقر على القاطعة لفتحها أو غلقها.";
 const TIMER_NOTE =
   "NE555 مثالي: مقارنان بلا تأخير عتبتاهما ⅓ VCC و ⅔ VCC (من مجزئ داخلي 3 × 5 kΩ)، المخرج يبلغ VCC أو 0 V تقريبًا (في الدارة الحقيقية أقل من VCC بنحو 1.7 V)، والقلاب يبدأ بـ 0 عند التشغيل.";
+const SWITCHING_NOTE =
+  "نماذج مثالية: الثنائي المار توتره العتبة (0.7 V، و 2 V للـ LED) والمحصور لا يمر فيه تيار، وثنائي زينر عكسيًا توتره Vz. الترانزستور: محصور، أو خطي (VBE = 0.7 V و IC = β × IB)، أو مشبع (VCE = 0.2 V). MOSFET: قاطعة مغلقة إذا VGS > Vth. المرحل يُغلق تماسه عند 75 % من شدة وشيعته الاسمية ويفتحه تحت 25 %.";
 const MIXED_NOTE =
   "دارة مختلطة: البوابات والقلابات مثالية بلا مربطي تغذية، وتتغير القلابات عند الجبهة الصاعدة. المخرج المنطقي منبع 5 V (1) أو 0 V (0). المدخل المنطقي الموصول بالجزء الكهربائي يقرأ التوتر: حتى 0.8 V ⇐ 0، ومن 2 V ⇐ 1، وبينهما «؟». الأرضي مشترك بين الجزأين.";
 const LOGIC_NOTE =

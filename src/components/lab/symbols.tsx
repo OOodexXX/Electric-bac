@@ -466,7 +466,7 @@ export function ComponentSymbol({ kind, props = {} }: { kind: ComponentKind; pro
           <rect x={-36} y={-14} width={20} height={28} fill="var(--lab-body)" />
           <polyline points="60,-20 30,-20 30,-12" />
           <polyline points="60,20 30,20 30,12" />
-          <Line x1={30} y1={12} x2={20} y2={-8} w={2.5} />
+          {props.energized === true ? <Line x1={30} y1={12} x2={30} y2={-12} w={2.5} /> : <Line x1={30} y1={12} x2={20} y2={-8} w={2.5} />}
           <line x1={-16} y1={0} x2={24} y2={0} strokeWidth={1} strokeDasharray="3 3" />
         </>
       );
