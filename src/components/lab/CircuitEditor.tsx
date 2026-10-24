@@ -8,6 +8,8 @@ import {
   initHistory,
   rotatePoint,
   routeWire,
+  samePoint,
+  snapOntoWire,
   terminalPoints,
   type CircuitComponent,
   type Point,
@@ -351,7 +353,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     if (e.button !== 0) return;
     const at = toGrid(toWorld(e.clientX, e.clientY));
     if (placing) {
-      dispatch({ type: "add", kind: placing, at });
+      dispatch({ type: "add", kind: placing, ...snapOntoWire(circuit, placing, at) });
       setSelection({ type: "component", id: `c${circuit.nextId}` });
       setPlacing(null);
       return;
@@ -384,12 +386,9 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
       setDrag({ kind: "hold", id: comp.id });
       return;
     }
-    if (tool === "wire") {
-      const at = toGrid(toWorld(e.clientX, e.clientY));
-      setDrag({ kind: "wire", from: at, to: at });
-    } else {
-      setDrag({ kind: "move", id: comp.id, startWorld: toWorld(e.clientX, e.clientY), origin: { x: comp.x, y: comp.y }, to: { x: comp.x, y: comp.y } });
-    }
+    // اختيار عنصر في وضع السلك يعيد إلى وضع التحديد والتحريك (الأسلاك تُرسم من الأطراف في الوضعين).
+    setTool("select");
+    setDrag({ kind: "move", id: comp.id, startWorld: toWorld(e.clientX, e.clientY), origin: { x: comp.x, y: comp.y }, to: { x: comp.x, y: comp.y } });
   };
 
   const onTerminalDown = (e: ReactPointerEvent, p: Point) => {
@@ -436,13 +435,23 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
 
   const onPointerUp = () => {
     if (drag?.kind === "move" && (drag.to.x !== drag.origin.x || drag.to.y !== drag.origin.y)) {
-      dispatch({ type: "move", id: drag.id, to: drag.to });
+      const target = moveTarget(drag.id, drag.to);
+      if (target) dispatch({ type: "move", id: drag.id, to: target.at, rotation: target.rotation });
     } else if (drag?.kind === "wire") {
       dispatch({ type: "wire", from: drag.from, to: drag.to });
     } else if (drag?.kind === "hold") {
       release(drag.id);
     }
     setDrag(null);
+  };
+
+  // عنصر غير موصول يُدرج في السلك الذي يُسقط فوقه (انظر snapOntoWire). العنصر الموصول تتبعه أسلاكه فلا يُعدَّل موضعه.
+  const moveTarget = (id: string, to: Point) => {
+    const comp = circuit.components.find((c) => c.id === id);
+    if (!comp) return null;
+    const ends = terminalPoints(comp);
+    const attached = circuit.wires.some((w) => ends.some((t) => samePoint(t, w.a) || samePoint(t, w.b)));
+    return attached ? { at: to, rotation: comp.rotation } : snapOntoWire(circuit, comp.kind, to, comp.rotation);
   };
 
   const release = (id: string) =>
@@ -491,6 +500,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   // ---------- العرض ----------
 
   const wirePreview = drag?.kind === "wire" ? routeWire(circuit, drag.from, drag.to) : [];
+  const ghost = placing && cursor ? snapOntoWire(circuit, placing, cursor) : null;
   const svgCursor = placing ? "copy" : drag?.kind === "pan" ? "grabbing" : tool === "wire" ? "crosshair" : "default";
 
   return (
@@ -504,6 +514,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
           onPick={(kind) => {
             setPlacing(kind);
             setSelection(null);
+            setTool("select");
           }}
           activeTemplate={activeTemplate}
           onOpenTemplate={openTemplate}
@@ -594,7 +605,8 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
               {/* العناصر */}
               {live.components.map((comp) => {
                 const moving = drag?.kind === "move" && drag.id === comp.id;
-                const shown = moving ? { ...comp, x: drag.to.x, y: drag.to.y } : comp;
+                const target = moving ? moveTarget(comp.id, drag.to) : null;
+                const shown = target ? { ...comp, x: target.at.x, y: target.at.y, rotation: target.rotation } : comp;
                 return (
                   <PlacedComponent
                     key={comp.id}
@@ -627,8 +639,8 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
               ))}
 
               {/* معاينة العنصر قبل وضعه */}
-              {placing && cursor && (
-                <g transform={`translate(${cursor.x * GRID} ${cursor.y * GRID})`} opacity={0.45} pointerEvents="none" fill="none" stroke="#0891b2" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" color="#0891b2">
+              {placing && ghost && (
+                <g transform={`translate(${ghost.at.x * GRID} ${ghost.at.y * GRID}) rotate(${ghost.rotation * 90})`} opacity={0.45} pointerEvents="none" fill="none" stroke="#0891b2" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" color="#0891b2">
                   <ComponentSymbol kind={placing} />
                 </g>
               )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { GRID } from "@/lib/circuit/catalog";
 import { terminalPoints, type Circuit, type Point } from "@/lib/circuit/model";
 import type { SimulationOk } from "@/lib/circuit/simulate";
@@ -53,40 +54,72 @@ export function FlowLayer({
   const segments = flowSegments(circuit, result);
   return (
     <g pointerEvents="none">
-      {mode !== "current" &&
-        segments.map((s) => {
-          const speed = Math.min(MAX_SPEED, scale * Math.abs(s.current));
-          const moving = speed >= MIN_SPEED;
-          return (
-            <line
-              key={`e-${s.key}`}
-              x1={s.a.x}
-              y1={s.a.y}
-              x2={s.b.x}
-              y2={s.b.y}
-              className={moving ? "lab-flow" : undefined}
-              stroke="#2563eb"
-              strokeWidth={4.5}
-              strokeLinecap="round"
-              strokeDasharray={`0 ${DOT_SPACING}`}
-              style={
-                moving
-                  ? {
-                      animationDuration: `${DOT_SPACING / speed}s`,
-                      // التيار من a إلى b ⇒ الإلكترونات من b إلى a.
-                      animationDirection: s.current > 0 ? "reverse" : "normal",
-                    }
-                  : undefined
-              }
-            />
-          );
-        })}
+      {mode !== "current" && <ElectronDots segments={segments} scale={scale} />}
       {mode !== "electrons" &&
         segments
           .filter((s) => Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) >= GRID * 2)
           .map((s) => <CurrentArrow key={`i-${s.key}`} segment={s} />)}
     </g>
   );
+}
+
+// السرعة الموقّعة (px/s) لنقاط مسار: موجبة ⇒ تنزاح النقاط من b إلى a.
+// التيار من a إلى b ⇒ الإلكترونات من b إلى a.
+function dotVelocity(s: Segment, scale: number): number {
+  const speed = Math.min(MAX_SPEED, scale * Math.abs(s.current));
+  if (speed < MIN_SPEED) return 0;
+  return s.current > 0 ? speed : -speed;
+}
+
+// تُحرَّك النقاط بحلقة requestAnimationFrame تراكم الإزاحة: offset += v × dt.
+// لا نستعمل حركة CSS لأن تغيير مدتها مع تغير الشدة (شحن المكثف مثلًا) يعيد حساب طورها فتقفز النقاط.
+// هنا تتغير السرعة فقط وتكمل النقاط من موضعها.
+function ElectronDots({ segments, scale }: { segments: Segment[]; scale: number }) {
+  const lines = useRef(new Map<string, SVGLineElement>());
+  const velocities = useRef(new Map<string, number>());
+  const offsets = useRef(new Map<string, number>());
+
+  useEffect(() => {
+    velocities.current = new Map(segments.map((s) => [s.key, dotVelocity(s, scale)]));
+  });
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      // بعد العودة إلى تبويب مخفي لا نريد قفزة كبيرة.
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      for (const [key, line] of lines.current) {
+        const v = velocities.current.get(key) ?? 0;
+        const offset = (((offsets.current.get(key) ?? 0) + v * dt) % DOT_SPACING + DOT_SPACING) % DOT_SPACING;
+        offsets.current.set(key, offset);
+        line.setAttribute("stroke-dashoffset", offset.toFixed(2));
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  return segments.map((s) => (
+    <line
+      key={`e-${s.key}`}
+      ref={(el) => {
+        if (el) lines.current.set(s.key, el);
+        else lines.current.delete(s.key);
+      }}
+      x1={s.a.x}
+      y1={s.a.y}
+      x2={s.b.x}
+      y2={s.b.y}
+      stroke="#2563eb"
+      strokeWidth={4.5}
+      strokeLinecap="round"
+      strokeDasharray={`0 ${DOT_SPACING}`}
+    />
+  ));
 }
 
 function CurrentArrow({ segment: s }: { segment: Segment }) {

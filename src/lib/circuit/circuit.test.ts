@@ -13,6 +13,7 @@ import {
   rotatePoint,
   routeL,
   setProp,
+  snapOntoWire,
   terminalPoints,
   type Circuit,
 } from "./model";
@@ -245,5 +246,48 @@ describe("storage", () => {
     ["bad wire", JSON.stringify({ ...emptyCircuit(), wires: [{ id: "w1", a: { x: 0.5, y: 0 }, b: { x: 1, y: 0 } }] })],
   ])("rejects %s", (_, json) => {
     expect(parseCircuit(json)).toBeNull();
+  });
+});
+
+describe("snapOntoWire", () => {
+  // حلقة: مقاومة في الأعلى، ثم سلك عمودي على اليسار (x = -6) وسلك أفقي في الأسفل (y = 6).
+  const loop = () => {
+    let c = addComponent(emptyCircuit(), "resistor", { x: 0, y: 0 });
+    c = addWire(c, { x: -2, y: 0 }, { x: -6, y: 6 });
+    c = addWire(c, { x: 2, y: 0 }, { x: 6, y: 6 });
+    return addWire(c, { x: -6, y: 6 }, { x: 6, y: 6 });
+  };
+  const place = (c: Circuit, at: { x: number; y: number }) => {
+    const snap = snapOntoWire(c, "dc_source", at);
+    return { snap, circuit: addComponent(c, "dc_source", snap.at, snap.rotation) };
+  };
+  const inserted = (c: Circuit) => {
+    const nets = computeNets(c);
+    const [t1, t2] = terminalPoints(c.components.at(-1)!);
+    // الطرفان في عقدتين مختلفتين: المولد مُدرج في السلك وليس مقصورًا به.
+    expect(nets.netOf(t1)).not.toBe(nets.netOf(t2));
+  };
+
+  it("keeps a placement that already sits on the wire", () => {
+    const { snap, circuit } = place(loop(), { x: 0, y: 6 });
+    expect(snap).toEqual({ at: { x: 0, y: 6 }, rotation: 0 });
+    inserted(circuit);
+  });
+
+  it("rotates an element dropped across a vertical wire", () => {
+    const { snap, circuit } = place(loop(), { x: -6, y: 3 });
+    expect(snap).toEqual({ at: { x: -6, y: 3 }, rotation: 1 });
+    inserted(circuit);
+  });
+
+  it("shifts an element dropped one row off the wire", () => {
+    // جسم المولد أعلى من خانة، فسلك الصف السابق يقع تحته.
+    const { snap, circuit } = place(loop(), { x: 0, y: 7 });
+    expect(snap).toEqual({ at: { x: 0, y: 6 }, rotation: 0 });
+    inserted(circuit);
+  });
+
+  it("leaves elements away from wires alone", () => {
+    expect(snapOntoWire(loop(), "dc_source", { x: 0, y: 12 })).toEqual({ at: { x: 0, y: 12 }, rotation: 0 });
   });
 });

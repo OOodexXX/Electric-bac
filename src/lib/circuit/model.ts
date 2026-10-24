@@ -73,7 +73,7 @@ export function routeL(from: Point, to: Point): [Point, Point][] {
 }
 
 // مستطيل جسم العنصر بوحدات الشبكة بعد الدوران.
-function bodyRect(c: CircuitComponent) {
+function bodyRect(c: Pick<CircuitComponent, "kind" | "x" | "y" | "rotation">) {
   const { box } = getDef(c.kind);
   const corners = [
     rotatePoint({ x: box.x, y: box.y }, c.rotation),
@@ -120,7 +120,7 @@ function nextLabel(c: Circuit, prefix: string): string {
   return `${prefix}${used.length ? Math.max(...used) + 1 : 1}`;
 }
 
-export function addComponent(c: Circuit, kind: ComponentKind, at: Point): Circuit {
+export function addComponent(c: Circuit, kind: ComponentKind, at: Point, rotation: Rotation = 0): Circuit {
   const [id, next] = takeId(c, "c");
   const component: CircuitComponent = {
     id,
@@ -128,7 +128,7 @@ export function addComponent(c: Circuit, kind: ComponentKind, at: Point): Circui
     label: nextLabel(c, getDef(kind).prefix),
     x: at.x,
     y: at.y,
-    rotation: 0,
+    rotation,
     props: defaultProps(kind),
   };
   return absorbWiresUnder(normalizeWires({ ...next, components: [...next.components, component] }), id);
@@ -179,8 +179,50 @@ function relocate(c: Circuit, id: string, update: Partial<Pick<CircuitComponent,
   return absorbWiresUnder(normalizeWires(next), id);
 }
 
-export function moveComponent(c: Circuit, id: string, to: Point): Circuit {
-  return relocate(c, id, { x: to.x, y: to.y });
+export function moveComponent(c: Circuit, id: string, to: Point, rotation?: Rotation): Circuit {
+  return relocate(c, id, rotation === undefined ? { x: to.x, y: to.y } : { x: to.x, y: to.y, rotation });
+}
+
+function onWire(w: Wire, p: Point): boolean {
+  return samePoint(w.a, p) || samePoint(w.b, p) || strictlyInside(w, p);
+}
+
+// عند إسقاط عنصر ذي طرفين فوق سلك دون أن يقع طرفاه عليه (سلك عمودي والعنصر أفقي،
+// أو العنصر منزاح بخانة واحدة)، يُقترح موضع قريب يقع فيه طرفاه وما بينهما على السلك،
+// فيُدرج العنصر في السلك بدل أن يبقى فوقه دون اتصال. إن لم يمر سلك تحت العنصر يبقى كما هو.
+// يستعملها المحرّر فقط؛ القوالب تضع عناصرها في مواضع دقيقة.
+export function snapOntoWire(
+  c: Circuit,
+  kind: ComponentKind,
+  at: Point,
+  rotation: Rotation = 0,
+): { at: Point; rotation: Rotation } {
+  const keep = { at, rotation };
+  if (getDef(kind).terminals.length !== 2) return keep;
+  const covered = (p: Point, r: Rotation) => {
+    const [t1, t2] = terminalPoints({ kind, x: p.x, y: p.y, rotation: r });
+    const dx = Math.sign(t2.x - t1.x);
+    const dy = Math.sign(t2.y - t1.y);
+    const steps = Math.abs(t2.x - t1.x) + Math.abs(t2.y - t1.y);
+    for (let i = 0; i <= steps; i++) {
+      const q = { x: t1.x + dx * i, y: t1.y + dy * i };
+      // السلك في اتجاه العنصر نفسه، لا سلك يقطعه.
+      if (!c.wires.some((w) => onWire(w, q) && (dx === 0 ? w.a.x === w.b.x : w.a.y === w.b.y))) return false;
+    }
+    return true;
+  };
+  const crossed = c.wires.some((w) => overlapLength([w.a, w.b], bodyRect({ kind, x: at.x, y: at.y, rotation })) > 0);
+  if (!crossed || covered(at, rotation)) return keep;
+  const turned = (rotation ^ 1) as Rotation;
+  // الإزاحة عمودية على محور العنصر.
+  const shifts = (r: Rotation): Point[] =>
+    r % 2 === 0 ? [{ x: 0, y: -1 }, { x: 0, y: 1 }] : [{ x: -1, y: 0 }, { x: 1, y: 0 }];
+  const candidates = [
+    ...shifts(rotation).map((d) => ({ at: { x: at.x + d.x, y: at.y + d.y }, rotation })),
+    { at, rotation: turned },
+    ...shifts(turned).map((d) => ({ at: { x: at.x + d.x, y: at.y + d.y }, rotation: turned })),
+  ];
+  return candidates.find((k) => covered(k.at, k.rotation)) ?? keep;
 }
 
 export function rotateComponent(c: Circuit, id: string): Circuit {
@@ -303,8 +345,8 @@ export function computeNets(c: Circuit): Nets {
 // ---------- السجل (تراجع / إعادة) ----------
 
 export type EditorAction =
-  | { type: "add"; kind: ComponentKind; at: Point }
-  | { type: "move"; id: string; to: Point }
+  | { type: "add"; kind: ComponentKind; at: Point; rotation?: Rotation }
+  | { type: "move"; id: string; to: Point; rotation?: Rotation }
   | { type: "rotate"; id: string }
   | { type: "wire"; from: Point; to: Point }
   | { type: "remove"; ids: string[] }
@@ -326,9 +368,9 @@ export function initHistory(circuit: Circuit = emptyCircuit()): History {
 function apply(c: Circuit, action: EditorAction): Circuit {
   switch (action.type) {
     case "add":
-      return addComponent(c, action.kind, action.at);
+      return addComponent(c, action.kind, action.at, action.rotation);
     case "move":
-      return moveComponent(c, action.id, action.to);
+      return moveComponent(c, action.id, action.to, action.rotation);
     case "rotate":
       return rotateComponent(c, action.id);
     case "wire":
