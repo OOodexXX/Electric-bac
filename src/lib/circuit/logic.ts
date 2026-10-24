@@ -143,24 +143,32 @@ function seqOutputs(kind: SeqKind, mem: Memory): LogicValue[] {
   return [q, not(q)];
 }
 
-export function simulateLogic(circuit: Circuit, previous: LogicState = EMPTY_LOGIC_STATE, time = 0): LogicResult {
+// قيمة يفرضها الجزء الكهربائي على عقدة منطقية (توتر مقروء بعتبتين، انظر mixed.ts).
+export type ExternalDriver = { point: Point; value: LogicValue };
+
+export function simulateLogic(
+  circuit: Circuit,
+  previous: LogicState = EMPTY_LOGIC_STATE,
+  time = 0,
+  external: ExternalDriver[] = [],
+): LogicResult {
   const errors: Issue[] = [];
   const warnings: Issue[] = [];
 
   const nets = computeNets(circuit);
   const netOf = (p: Point) => nets.netOf(p);
 
-  // المصادر: كل نقطة مخرج تفرض قيمة على عقدتها.
-  type Driver = { comp: CircuitComponent; key: string };
+  // المصادر: كل نقطة مخرج تفرض قيمة على عقدتها. comp غائب للمصادر الخارجية.
+  type Driver = { comp?: CircuitComponent; key: string };
   const drivers = new Map<string, Driver[]>();
   const driverValue = new Map<string, LogicValue>();
-  const addDriver = (comp: CircuitComponent, p: Point, value: LogicValue) => {
-    const key = pointKey(p);
+  const addDriver = (comp: CircuitComponent | undefined, p: Point, value: LogicValue, key = pointKey(p)) => {
     const list = drivers.get(netOf(p)) ?? [];
     list.push({ comp, key });
     drivers.set(netOf(p), list);
     driverValue.set(key, value);
   };
+  external.forEach((e, i) => addDriver(undefined, e.point, e.value, `external:${i}`));
   const setOutputs = (outputs: Point[], values: LogicValue[]) => {
     let changed = false;
     outputs.forEach((p, i) => {
@@ -267,7 +275,7 @@ export function simulateLogic(circuit: Circuit, previous: LogicState = EMPTY_LOG
   for (const net of drivers.keys()) netValue(net);
   if (conflicts.size > 0) {
     const ids = new Set<string>();
-    for (const net of conflicts) drivers.get(net)!.forEach((d) => ids.add(d.comp.id));
+    for (const net of conflicts) drivers.get(net)!.forEach((d) => d.comp && ids.add(d.comp.id));
     const labels = circuit.components.filter((c) => ids.has(c.id)).map((c) => c.label);
     errors.push({
       code: "logic-conflict",
@@ -341,4 +349,14 @@ export function simulateLogic(circuit: Circuit, previous: LogicState = EMPTY_LOG
   for (const g of gates) outputs[pointKey(g.outputs[0])] = driverValue.get(pointKey(g.outputs[0]))!;
 
   return { ok: true, warnings, components, valueAt: read, state: { outputs, memory } };
+}
+
+// مداخل كل عنصر منطقي ومخارجه (نقاط الشبكة)، لربطه بالجزء الكهربائي في الدارات المختلطة.
+export function logicPins(c: CircuitComponent): { inputs: Point[]; outputs: Point[] } | null {
+  const t = terminalPoints(c);
+  if (c.kind === "logic_input" || c.kind === "clock") return { inputs: [], outputs: [t[0]] };
+  if (c.kind === "logic_probe") return { inputs: [t[0]], outputs: [] };
+  if (isGate(c.kind)) return { inputs: t.slice(0, -1), outputs: [t[t.length - 1]] };
+  const n = INPUT_COUNT[c.kind];
+  return n === undefined ? null : { inputs: t.slice(0, n), outputs: t.slice(n) };
 }

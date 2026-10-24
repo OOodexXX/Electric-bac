@@ -42,7 +42,10 @@ export type IssueCode =
   | "logic-forbidden"
   | "timer-floating"
   | "timer-supply"
-  | "timer-unstable";
+  | "timer-unstable"
+  | "bridge-overload"
+  | "bridge-overvoltage"
+  | "bridge-floating";
 export type Issue = { code: IssueCode; message: string; componentIds: string[] };
 
 export type Reading = { value: number; unit: string; text: string };
@@ -92,6 +95,11 @@ export const EMPTY_DC_STATE: DcState = { capVoltage: {}, indCurrent: {} };
 // المحاكاة مع الزمن: الحالة السابقة وطول الخطوة dt بالثانية.
 export type TransientOptions = { state: DcState; dt: number };
 
+// الجسر مع محرك المنطق (انظر mixed.ts): مخرج منطقي يفرض توترًا على نقطة بالنسبة للمرجع،
+// عبر مقاومة صغيرة (مكافئ نورتون، فلا مجاهيل إضافية).
+export type Drive = { point: Point; voltage: number; resistance: number };
+export type Bridge = { drives: Drive[] };
+
 export type SimulationOk = {
   ok: true;
   warnings: Issue[];
@@ -101,6 +109,10 @@ export type SimulationOk = {
   // في المحاكاة مع الزمن: الحالة بعد هذه الخطوة.
   state: DcState;
   voltageAt: (p: Point) => number;
+  // نقطة غير مربوطة بالمرجع بأي عنصر (سلك خلف قاطعة مفتوحة، دارة بلا أرضي مشترك): توترها غير محدد.
+  floatingAt: (p: Point) => boolean;
+  // التيار الذي يقدمه كل منبع من bridge.drives (بالترتيب)، موجب إذا خرج من المنبع.
+  drives: number[];
 };
 
 export type SimulationError = { ok: false; errors: Issue[]; warnings: Issue[] };
@@ -223,7 +235,8 @@ const cleanVoltage = (v: number) => (Math.abs(v) < 1e-3 ? 0 : v);
 // مع transient: خطوة زمنية بطريقة أويلر العكسية (مستقرة دائمًا):
 //   المكثفة: i = C (u − u₀) / dt  ⇐ ناقلية C/dt مع منبع تيار.
 //   الوشيعة: i = i₀ + (dt / L) u  ⇐ ناقلية dt/L مع منبع تيار.
-export function simulate(circuit: Circuit, transient?: TransientOptions): SimulationResult {
+export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?: Bridge): SimulationResult {
+  const drives = bridge?.drives ?? [];
   // الوشيعة في النظام الدائم ناقل مثالي.
   const conducts = (c: CircuitComponent) => isConductor(c) || (c.kind === "inductor" && !transient);
   const rOf = (c: CircuitComponent) => (c.kind === "inductor" && !transient ? CONDUCTOR_RESISTANCE : resistanceOf(c));
@@ -254,6 +267,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions): Simula
   }
   const terminals = new Map<string, number[]>();
   for (const c of circuit.components) terminals.set(c.id, terminalPoints(c).map(nodeOf));
+  const driveNodes = drives.map((d) => nodeOf(d.point));
   const n = index.size;
 
   // ---------- كشف الدارة القصيرة: عقد متصلة بنواقل فقط ----------
@@ -292,7 +306,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions): Simula
     }
   }
 
-  if (sources.length === 0) {
+  if (sources.length === 0 && drives.length === 0) {
     warnings.push({ code: "no-source", message: "لا يوجد مولد في الدارة، فلا يمر أي تيار.", componentIds: [] });
   }
 
@@ -329,6 +343,8 @@ export function simulate(circuit: Circuit, transient?: TransientOptions): Simula
   // latch: حالة قلاب كل مؤقت، وهي تحدد المخرج والترانزستور المفرّغ.
   const col = (node: number) => (node === reference ? -1 : node < reference ? node : node - 1);
   const size = (n > 0 ? n - 1 : 0) + sources.length;
+  // العقد غير المربوطة بالمرجع في آخر حل (انظر floatingAt).
+  let isolated = new Set<number>();
   const solveWith = (latch: Record<string, boolean>): number[] | null => {
     const A = Array.from({ length: size }, () => new Array<number>(size).fill(0));
     const rhs = new Array<number>(size).fill(0);
@@ -357,13 +373,21 @@ export function simulate(circuit: Circuit, transient?: TransientOptions): Simula
         if (!latch[c.id]) islands.union(t[PIN.dis], t[PIN.gnd]);
       }
     }
+    for (const node of driveNodes) islands.union(node, reference);
     const tied = new Set([islands.find(reference)]);
+    isolated = new Set();
     for (let node = 0; node < n; node++) {
       const root = islands.find(node);
+      if (root !== islands.find(reference)) isolated.add(node);
       if (tied.has(root)) continue;
       tied.add(root);
       stampConductance(node, reference, 1);
     }
+    drives.forEach((d, i) => {
+      const g = 1 / d.resistance;
+      stampConductance(driveNodes[i], reference, g);
+      if (col(driveNodes[i]) >= 0) rhs[col(driveNodes[i])] += g * d.voltage;
+    });
 
     for (const w of circuit.wires) stampConductance(nodeOf(w.a), nodeOf(w.b), 1 / CONDUCTOR_RESISTANCE);
     for (const g of grounds.slice(1)) {
@@ -554,6 +578,8 @@ export function simulate(circuit: Circuit, transient?: TransientOptions): Simula
     wires,
     state,
     voltageAt: (p) => (index.has(pointKey(p)) ? V(index.get(pointKey(p))!) : 0),
+    floatingAt: (p) => !index.has(pointKey(p)) || isolated.has(index.get(pointKey(p))!),
+    drives: drives.map((d, i) => clean((d.voltage - V(driveNodes[i])) / d.resistance)),
   };
 }
 
@@ -564,20 +590,26 @@ const latchChanged = (before: DcState, after: DcState) =>
 // بحالته الجديدة، فلو انقلب في منتصف خطوة طويلة لبدأت المكثفة تفرغ من أولها. لذلك نبحث بالتنصيف
 // عن آخر لحظة قبل الانقلاب (lo)، نتقدم إليها، ثم نكمل: الخطوة التالية تنقلب فورًا بخطوة صغيرة جدًا.
 // maxEvents يحمي من دارة تنقلب بلا توقف.
-export function stepTransient(circuit: Circuit, state: DcState, dt: number, maxEvents = 32): SimulationResult {
-  const full = simulate(circuit, { state, dt });
+export function stepTransient(
+  circuit: Circuit,
+  state: DcState,
+  dt: number,
+  bridge?: Bridge,
+  maxEvents = 32,
+): SimulationResult {
+  const full = simulate(circuit, { state, dt }, bridge);
   if (!full.ok || maxEvents <= 0 || !latchChanged(state, full.state)) return full;
   let lo = 0;
   let hi = dt;
   while (hi - lo > dt * 1e-6) {
     const mid = (lo + hi) / 2;
-    const r = simulate(circuit, { state, dt: mid });
+    const r = simulate(circuit, { state, dt: mid }, bridge);
     if (r.ok && latchChanged(state, r.state)) hi = mid;
     else lo = mid;
   }
   // lo = 0: الانقلاب فوري، فنعبره بالخطوة الصغيرة hi.
   const until = lo > 0 ? lo : hi;
-  const first = simulate(circuit, { state, dt: until });
+  const first = simulate(circuit, { state, dt: until }, bridge);
   if (!first.ok || dt - until <= dt * 1e-6) return first;
-  return stepTransient(circuit, first.state, dt - until, maxEvents - 1);
+  return stepTransient(circuit, first.state, dt - until, bridge, maxEvents - 1);
 }

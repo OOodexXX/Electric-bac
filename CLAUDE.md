@@ -15,21 +15,26 @@ Reference docs:
 
 ## Where we left off (update this section at the end of every task)
 
-Last updated 2026-10-24 (after NE555 stage 3: templates; the NE555 task is complete). Everything below is committed on `main`.
+Last updated 2026-10-24 (after mixed circuits stage 1: engine + tests). Everything below is committed on `main`.
 
 - **Done:**
   - Site skeleton and navigation.
   - Curriculum: the official 2026/2027 plan, with axis pages and lesson pages that have 10 tabs and no content yet.
   - Lab: editor with 48 elements; DC engine with electron/current animation; capacitor and inductor over time (RC/RL) with voltage/current curves; logic engine with clock, flip-flops, counters, registers and a timing diagram. The time and flow panels are collapsible.
-  - NE555 (sessions 5, 6, 14): a behavioral model in the DC engine, tested against the astable and monostable formulas. In the lab it runs in time, its OUT is plotted, and an internals panel is shown. Not supported: driving logic elements from OUT, and high frequencies.
+  - NE555 (sessions 5, 6, 14): a behavioral model in the DC engine, tested against the astable and monostable formulas. In the lab it runs in time, its OUT is plotted, and an internals panel is shown. High frequencies are not supported.
+  - Mixed circuits stage 1 of 3: the engine bridge (`mixed.ts`), tested. The lab still refuses mixed circuits until stage 2.
   - 18 circuit templates linked to lessons, including RC charge/discharge (session 12) and the NE555 astable (5, 6) and monostable (5, 14), in a «المؤجلات و NE555» category.
   - Real 404s for unknown curriculum URLs.
 - **Waiting on the owner:**
   - Review the template explanations (all `draft`, including the two NE555 templates) and the French terms in `draft-data.ts`.
   - Prepare lesson content (don't write lesson text unless asked).
   - Answer the open questions on Bac factory videos in `docs/decisions.md` (GRAFCET highlighting, fault scenarios, who makes the videos).
-- **Candidate next tasks.** Propose one, then wait for the owner's choice:
-  1. Mixed logic + electrical circuits (a 555 clock driving counters, for example).
+- **In progress: mixed logic + electrical circuits**, plan approved by the owner in three stages:
+  - Stage 2 (next): in the editor, make `runCircuit` return an `engine: "mixed"` result instead of refusing. Run mixed circuits in time with `simulateMixed(…, dt)`, capping dt at a quarter period of the fastest logic clock. Color logic wires and show electron flow (`MixedOk.dc` / `.logic`). Show the timing diagram and the analog chart together, and add a note with the bridge assumptions.
+  - Stage 3: a draft template for session 13 «مؤجلة بالعدادات»: an NE555 clock (at 5 V) driving a counter.
+  - Out of scope: logic supply pins, logic families (5 V only).
+- **Candidate next tasks** after that. Propose one, then wait for the owner's choice:
+  1. Diodes, transistors, AC.
   2. Phase 1 foundation still missing: Firebase project + accounts, exercise bank with grading, student progress/dashboard, admin panel, full home page. The owner must create the Firebase project; give them step-by-step instructions. The owner wants this done last.
 - **Dev server:** the owner runs `npm run dev` and tests at http://localhost:3000. Git is installed (`C:\Program Files\Git`). There is no remote and nothing is pushed.
 
@@ -64,7 +69,12 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
   - NE555 in the editor: `isDynamic` (capacitor, inductor, timer555) makes a DC circuit run in time, and `advanceTo` steps with `stepTransient`. `AnalogChart` plots each timer's OUT as «U1 OUT». `TimerInternals.tsx` shows the comparators (with the compared voltages, from `TimerInternals.voltages`), RST, Q, OUT and DIS in the right-hand aside while running. When a 555 is present, the status bar appends `TIMER_NOTE` (the ideal assumptions). Chart samples are taken once per 50 ms tick, so fast edges look slanted. A quick push-button click can start and end between two ticks, so `release` keeps the button pressed (`pendingRelease`) until simulated time has advanced past the press (`pressedAt`). Otherwise a short press would never trigger the monostable.
   - NE555 templates (`timerSkeleton` in `templates/index.ts`): the 555 sits at (26, 9), rails are y = 1 / 19, there is 10 nF on CV and a 12 V / 1.2 W lamp on OUT (100 mA, under the 555's 200 mA). Some wires cross without connecting (RST over OUT, the TRIG/THR node over DIS), which the layout can't avoid. `templates.test.ts` checks frequency, tH/tL, the 4–8 V swing, the monostable pulse (1.1 RC) and that holding the button keeps OUT high.
   - `logic.ts`: the logic engine. It uses three values (0, 1, `"X"` = unknown or floating) and zero-delay gates, iterated to a fixed point. `simulateLogic(circuit, state, time)` takes `LogicState` = `{ outputs` (gate outputs by output point) `, memory` (per component id: Q, last clock level, counter value, register bits) `}`, so gate-built latches keep their memory. After each settle, edge-triggered elements (D, T, JK, RSH, counter, shift register; rising edge) sample their inputs together and update, then the engine settles again. This repeats until nothing changes, which is what makes ripple counters work. The RS box is level-sensitive. Flip-flops, counters and registers start at 0 (power-on reset assumption); gate-built latches start at X. The clock is a square wave starting at 0, `clockValue(f, t)`. Conflicting outputs on one net are an error. A non-converging loop, S=R=1 and floating inputs are warnings. The sequential behaviour is tested in `sequential.test.ts`.
-  - `run.ts`: `runCircuit` picks the engine. Any `planned` element blocks the run, and mixing logic and DC elements is refused (no mixed-signal yet).
+  - `run.ts`: `runCircuit` picks the engine. Any `planned` element blocks the run, and mixing logic and DC elements is still refused there (the lab doesn't use `mixed.ts` yet).
+  - `mixed.ts` (tested in `mixed.test.ts`): `simulateMixed(circuit, state, time, dt?)` runs both engines and bridges them at every net that has both a DC terminal and a logic pin (`bridgePoints`).
+    - Logic output → DC: a Norton source of 5 V or 0 V through 1 Ω to the reference (`Bridge.drives` in `simulate`, also passed through `stepTransient`). X drives nothing. Over 20 mA warns `bridge-overload`.
+    - DC → logic input, on a net with no logic output: TTL levels (`readLevel`: ≤ 0.8 V → 0, ≥ 2 V → 1, else X), fed as `ExternalDriver`s to `simulateLogic`. A net not tied to the reference (`SimulationOk.floatingAt`) reads X with `bridge-floating`; over 5.5 V warns `bridge-overvoltage`.
+    - Each step iterates logic → DC → read levels until the levels repeat (10 tries, else `logic-unstable`). Both engines always restart from the step's start state, so edges are judged once. `MixedState.levels` keeps the last levels as the next guess.
+    - The common ground is the DC reference. `logicPins` (in `logic.ts`) lists each logic element's input and output points. Note that an X in the 0.8–2 V band on a clock input is not a rising edge (X → 1 doesn't count), so slow RC signals can lose edges.
   - Placing or moving a component onto a wire removes the wire segment under it (`absorbWiresUnder`). Wires drawn with `addWire` are never absorbed, so students can still draw a deliberate short. In the editor (not in templates), `snapOntoWire` places a two-terminal element dropped across a wire where its terminals land on it: it rotates it onto a perpendicular wire or shifts it one row (the DC source body is taller than one row). On move this only applies to an element with no wires attached. Clicking a component or picking one from the palette switches from wire mode to select mode; wires can still be drawn from terminals in both modes.
 - `src/components/lab/` — the editor UI. `CircuitEditor` holds the SVG canvas (pan/zoom, pointer events) and keyboard shortcuts. `symbols.tsx` has the IEC symbols, drawn in px around the component origin with `currentColor` and `var(--lab-body)` fill. `Palette` and `PropertiesPanel` are the side panels. The canvas is `dir="ltr"`; the rest of the page stays RTL.
 - `src/components/lab/CurrentFlow.tsx` — the electron dots (stroke-dashoffset advanced by a `requestAnimationFrame` loop that accumulates offset += v·dt, so speed changes don't make the dots jump; disabled under prefers-reduced-motion) move opposite to conventional current. Red arrows show the conventional direction. Speed = scale × |I|, where the scale (px/s per A) is frozen when current first appears after Run, so speed stays proportional to current as values change. While running, clicking a switch toggles it and holding a push button presses it (transient `held` state, not saved in history).
