@@ -160,11 +160,12 @@ describe("runCircuit", () => {
     expect(runCircuit(t.circuit).engine).toBe("dc");
   });
 
-  it("refuses to mix logic and electrical elements", () => {
+  it("runs logic and electrical elements together on the mixed engine", () => {
     const { t } = andCircuit(true, true);
     t.add("resistor", 20, 20);
     const r = runCircuit(t.circuit);
-    expect(!r.result.ok && r.result.errors[0].code).toBe("mixed");
+    expect(r.engine).toBe("mixed");
+    expect(r.result.ok).toBe(true);
   });
 
   it("refuses elements no engine computes yet", () => {

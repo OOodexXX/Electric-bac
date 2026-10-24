@@ -22,7 +22,8 @@ import {
   type LogicState,
   type LogicValue,
 } from "@/lib/circuit/logic";
-import { runCircuit } from "@/lib/circuit/run";
+import { simulateMixed, type MixedState } from "@/lib/circuit/mixed";
+import { isMixedCircuit, runCircuit } from "@/lib/circuit/run";
 import { EMPTY_DC_STATE, stepTransient, type ComponentResult, type DcState, type Issue } from "@/lib/circuit/simulate";
 import { parseCircuit, serializeCircuit, STORAGE_KEY } from "@/lib/circuit/storage";
 import { formatSI } from "@/lib/circuit/units";
@@ -165,28 +166,49 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   const [analogSamples, setAnalogSamples] = useState<AnalogSample[]>([]);
   const hasDynamic = useMemo(() => live.components.some((c) => isDynamic(c.kind)), [live]);
   const hasTimer = useMemo(() => live.components.some((c) => c.kind === "timer555"), [live]);
+  // دارة تجمع عناصر منطقية وكهربائية: المحركان معًا عبر الجسر (mixed.ts)، والزمن يجري دائمًا.
+  const mixedCircuit = useMemo(() => isMixedCircuit(live), [live]);
   const run = useMemo(
     // للعرض فقط: خطوة متناهية الصغر من الحالة الحالية، فلا يتقدم الزمن هنا (المؤقت هو من يتقدم).
-    () => (running ? runCircuit(live, logicState, simTime, hasDynamic ? { state: dcState, dt: 1e-7 } : undefined) : null),
-    [running, live, logicState, simTime, hasDynamic, dcState],
+    () =>
+      running
+        ? runCircuit(live, logicState, simTime, hasDynamic || mixedCircuit ? { state: dcState, dt: 1e-7 } : undefined)
+        : null,
+    [running, live, logicState, simTime, hasDynamic, mixedCircuit, dcState],
   );
   const result = run?.result ?? null;
-  const dc = run?.engine === "dc" && run.result.ok ? run.result : null;
-  const logic = run?.engine === "logic" && run.result.ok ? run.result : null;
+  const mixed = run?.engine === "mixed" && run.result.ok ? run.result : null;
+  // في الدارة المختلطة: الجزء الكهربائي (حركة الإلكترونات، المؤقت) والجزء المنطقي (ألوان الأسلاك، المخطط الزمني).
+  const dc = run?.engine === "dc" && run.result.ok ? run.result : (mixed?.dc ?? null);
+  const logic = run?.engine === "logic" && run.result.ok ? run.result : (mixed?.logic ?? null);
   const isLogic = run?.engine === "logic";
-  const isTransient = run?.engine === "dc" && hasDynamic;
+  const isMixed = run?.engine === "mixed";
+  // دارة كهربائية تجري مع الزمن (مكثفة، وشيعة، NE555، أو جزء كهربائي في دارة مختلطة).
+  const isTransient = (run?.engine === "dc" && hasDynamic) || isMixed;
+  const showsLogic = isLogic || isMixed;
   const analog = useMemo(() => analogSignals(live), [live]);
+  const showsAnalog = (run?.engine === "dc" && hasDynamic) || (isMixed && analog.length > 0);
   const analogWindow = 10;
+
+  // في الدارة المختلطة تتلون حسب القيمة المنطقية فقط الأسلاك التي تمس عنصرًا منطقيًا.
+  const logicWires = useMemo(() => {
+    if (!mixedCircuit) return null;
+    const nets = computeNets(live);
+    const logicNets = new Set(
+      live.components.filter((c) => getDef(c.kind).simulation === "logic").flatMap((c) => terminalPoints(c).map(nets.netOf)),
+    );
+    return new Set(live.wires.filter((w) => logicNets.has(nets.netOf(w.a))).map((w) => w.id));
+  }, [mixedCircuit, live]);
 
   // تسجيل التوترات والشدات للمنحنيات.
   useEffect(() => {
-    if (!dc || !isTransient) return;
+    if (!dc || !showsAnalog) return;
     const values = Object.fromEntries(
       analog.map((s) => [s.id, s.unit === "V" ? (dc.components[s.id]?.voltage ?? 0) : (dc.components[s.id]?.current ?? 0)]),
     );
     // eslint-disable-next-line react-hooks/set-state-in-effect -- عينة جديدة بعد كل خطوة زمنية
     setAnalogSamples((h) => appendAnalogSample(h, { t: simTime, values }, analogWindow));
-  }, [dc, isTransient, analog, simTime]);
+  }, [dc, showsAnalog, analog, simTime]);
 
   useEffect(() => {
     if (!logic) return;
@@ -213,6 +235,24 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   });
   const advanceTo = useCallback((target: number) => {
     const { live: c, logicState: start, simTime: from, dcState: dcStart } = latest.current;
+    if (isMixedCircuit(c)) {
+      // خطوات من 1 ms على الأكثر، وأقصر من ربع دورة أسرع ساعة منطقية حتى لا تفوتنا جبهة.
+      const f = clockFrequencies(c);
+      const maxDt = Math.min(1e-3, f.length ? 1 / (4 * Math.max(...f)) : 1e-3);
+      const n = Math.min(400, Math.max(1, Math.ceil((target - from) / maxDt)));
+      const dt = (target - from) / n;
+      let state: MixedState = { dc: dcStart, logic: start };
+      for (let i = 1; i <= n; i++) {
+        const r = simulateMixed(c, state, from + i * dt, dt);
+        if (!r.ok) break;
+        state = r.state;
+      }
+      latest.current = { ...latest.current, dcState: state.dc, logicState: state.logic, simTime: target };
+      setDcState(state.dc);
+      setLogicState(state.logic);
+      setSimTime(target);
+      return;
+    }
     if (c.components.some((x) => isDynamic(x.kind))) {
       // خطوات من 1 ms على الأكثر (أويلر العكسية)، حتى 400 خطوة لكل نبضة مؤقت.
       // stepTransient يحدد داخل الخطوة لحظة انقلاب قلاب NE555 بدقة.
@@ -617,7 +657,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
                       y1={w.a.y * GRID}
                       x2={w.b.x * GRID}
                       y2={w.b.y * GRID}
-                      {...wireStyle(selected, logic?.valueAt(w.a))}
+                      {...wireStyle(selected, logicWires && !logicWires.has(w.id) ? undefined : logic?.valueAt(w.a))}
                       strokeLinecap="round"
                     />
                   </g>
@@ -682,7 +722,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
             <StatusBar
               ok={run.result.ok}
               issues={run.result.ok ? run.result.warnings : [...run.result.errors, ...run.result.warnings]}
-              note={run.engine === "logic" ? LOGIC_NOTE : hasTimer ? `${DC_NOTE} ${TIMER_NOTE}` : DC_NOTE}
+              note={[run.engine === "logic" ? LOGIC_NOTE : DC_NOTE, hasTimer && TIMER_NOTE, isMixed && MIXED_NOTE].filter(Boolean).join(" ")}
             />
           )}
           {(isLogic || isTransient) && (
@@ -690,8 +730,8 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
               time={simTime}
               paused={paused}
               setPaused={setPaused}
-              canStep={isLogic && freqs.length > 0}
-              showLegend={isLogic}
+              canStep={showsLogic && freqs.length > 0}
+              showLegend={showsLogic}
               side={isTransient ? "left" : "right"}
               onStep={() => {
                 setPaused(true);
@@ -722,8 +762,8 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
             </div>
           )}
         </div>
-        {isLogic && <TimingDiagram signals={signals} history={samples} now={simTime} window={timeWindow} />}
-        {isTransient && <AnalogChart signals={analog} history={analogSamples} now={simTime} window={analogWindow} />}
+        {showsLogic && <TimingDiagram signals={signals} history={samples} now={simTime} window={timeWindow} />}
+        {showsAnalog && <AnalogChart signals={analog} history={analogSamples} now={simTime} window={analogWindow} />}
       </section>
 
       <aside className="order-2 border-line bg-white p-3 lg:order-none lg:border-s">
@@ -977,6 +1017,8 @@ const DC_NOTE =
   "نموذج مثالي: مولد بلا مقاومة داخلية، أسلاك بلا مقاومة، فولطمتر بمقاومة لانهائية، ومصباح بمقاومة ثابتة. انقر على عنصر لترى الشدة والتوتر فيه، وانقر على القاطعة لفتحها أو غلقها.";
 const TIMER_NOTE =
   "NE555 مثالي: مقارنان بلا تأخير عتبتاهما ⅓ VCC و ⅔ VCC (من مجزئ داخلي 3 × 5 kΩ)، المخرج يبلغ VCC أو 0 V تقريبًا (في الدارة الحقيقية أقل من VCC بنحو 1.7 V)، والقلاب يبدأ بـ 0 عند التشغيل.";
+const MIXED_NOTE =
+  "دارة مختلطة: البوابات والقلابات مثالية بلا مربطي تغذية، وتتغير القلابات عند الجبهة الصاعدة. المخرج المنطقي منبع 5 V (1) أو 0 V (0). المدخل المنطقي الموصول بالجزء الكهربائي يقرأ التوتر: حتى 0.8 V ⇐ 0، ومن 2 V ⇐ 1، وبينهما «؟». الأرضي مشترك بين الجزأين.";
 const LOGIC_NOTE =
   "منطق مثالي: المستويان 0 و 1، و«؟» قيمة غير محددة (مدخل غير موصول أو ذاكرة بوابات لم تُضبط). البوابات بلا تأخير. القلابات D و T و JK و RSH والعداد والسجل تتغير عند الجبهة الصاعدة للساعة، وتبدأ بالحالة 0 عند التشغيل. انقر على المدخل المنطقي لتغيير قيمته.";
 

@@ -35,7 +35,6 @@ export type IssueCode =
   | "shorted-component"
   | "lamp-overload"
   | "unsolvable"
-  | "mixed"
   | "logic-conflict"
   | "logic-unstable"
   | "logic-floating"
