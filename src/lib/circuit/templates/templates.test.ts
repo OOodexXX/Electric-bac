@@ -342,3 +342,51 @@ describe("diode and transistor templates", () => {
     expect(off.components[idOf(c, "H")].current).toBe(0);
   });
 });
+
+describe("AC rectifier templates (ideal diodes)", () => {
+  const UMAX = 12 * Math.SQRT2;
+  // خطوات T / 200 كما في المختبر.
+  const run = (c: Circuit, periods: number) => {
+    let state = EMPTY_DC_STATE;
+    const all: SimulationOk[] = [];
+    for (let i = 0; i < periods * 200; i++) {
+      const r = simulate(c, { state, dt: 0.02 / 200 });
+      if (!r.ok) throw new Error(r.errors[0].message);
+      state = r.state;
+      all.push(r);
+    }
+    return all;
+  };
+  const value = (r: SimulationOk, c: Circuit, label: string) => r.components[idOf(c, label)].reading!.value;
+
+  it("half-wave-rectifier: VD = Umax / π, VA = Umax / 2, and Y2 shows the source", () => {
+    const c = circuitOf("half-wave-rectifier");
+    const all = run(c, 3);
+    const last = all.at(-1)!;
+    expect(value(last, c, "VD")).toBeCloseTo(UMAX / Math.PI, 1);
+    expect(value(last, c, "VA")).toBeCloseTo(UMAX / 2, 1);
+    const y2 = all.slice(-200).map((r) => r.components[idOf(c, "Osc")].scope!.y2!);
+    expect(Math.min(...y2)).toBeCloseTo(-UMAX, 1);
+  });
+
+  it("bridge-rectifier: VD = 2 Umax / π, VA = 12 V, and the scope never goes negative", () => {
+    const c = circuitOf("bridge-rectifier");
+    const all = run(c, 3);
+    expect(value(all.at(-1)!, c, "VD")).toBeCloseTo((2 * UMAX) / Math.PI, 1);
+    expect(value(all.at(-1)!, c, "VA")).toBeCloseTo(12, 1);
+    const y1 = all.slice(-200).map((r) => r.components[idOf(c, "Osc")].scope!.y1!);
+    expect(Math.min(...y1)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...y1)).toBeCloseTo(UMAX, 1);
+    expect(all.at(-1)!.components[idOf(c, "Osc")].scope!.y2).toBeNull();
+  });
+
+  it("bridge-rectifier-filter: output near Umax with a ripple of about 1.7 V", () => {
+    const c = circuitOf("bridge-rectifier-filter");
+    const y1 = run(c, 12)
+      .slice(-200)
+      .map((r) => r.components[idOf(c, "Osc")].scope!.y1!);
+    expect(Math.max(...y1)).toBeCloseTo(UMAX, 1);
+    expect(Math.max(...y1) - Math.min(...y1)).toBeGreaterThan(1.2);
+    expect(Math.max(...y1) - Math.min(...y1)).toBeLessThan(1.9);
+  });
+});

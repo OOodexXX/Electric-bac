@@ -11,6 +11,7 @@ import {
   samePoint,
   snapOntoWire,
   terminalPoints,
+  type Circuit,
   type CircuitComponent,
   type Point,
 } from "@/lib/circuit/model";
@@ -44,13 +45,34 @@ import { getTemplate } from "@/lib/circuit/templates";
 import { Palette } from "./Palette";
 import { TemplateInfo, type LessonLink } from "./TemplateInfo";
 import { TimerInternalsPanel } from "./TimerInternals";
+import { appendScopeSamples, OscilloscopePanel, type ScopeSample } from "./Oscilloscope";
 import { PropertiesPanel, type Selection } from "./PropertiesPanel";
 import { ComponentSymbol } from "./symbols";
 
 type Tool = "select" | "wire";
 
 // عناصر لها حالة تتغير مع الزمن، فتجري دارتها مع الزمن بدل حل واحد.
-const isDynamic = (kind: ComponentKind) => kind === "capacitor" || kind === "inductor" || kind === "timer555";
+// (راسم الاهتزاز يعرض الإشارة مع الزمن، فيجري الزمن معه حتى في دارة ثابتة.)
+const isDynamic = (kind: ComponentKind) =>
+  kind === "capacitor" || kind === "inductor" || kind === "timer555" || kind === "ac_source" || kind === "oscilloscope";
+
+// أعلى تواتر لمولد متناوب في الدارة (0 إن لم يوجد).
+const acFrequency = (c: Circuit) =>
+  Math.max(0, ...c.components.filter((x) => x.kind === "ac_source").map((x) => x.props.frequency as number));
+// أطول خطوة زمنية: 1 ms، و 200 خطوة على الأقل في كل دور للمولد المتناوب.
+const maxStep = (c: Circuit) => (acFrequency(c) > 0 ? Math.min(1e-3, 1 / (200 * acFrequency(c))) : 1e-3);
+// نافذة الراسم والمنحنيات: دوران (أو أربعة) للمولد المتناوب، وإلا 10 s.
+const timeWindowOf = (c: Circuit, periods: number) => (acFrequency(c) > 0 ? periods / acFrequency(c) : 10);
+
+// عينة لراسم الاهتزاز من نتيجة خطوة.
+const scopeSample = (c: Circuit, t: number, components: Record<string, ComponentResult>): ScopeSample => ({
+  t,
+  channels: Object.fromEntries(
+    c.components
+      .filter((x) => x.kind === "oscilloscope" && components[x.id]?.scope)
+      .map((x) => [x.id, [components[x.id].scope!.y1, components[x.id].scope!.y2]]),
+  ),
+});
 type View = { x: number; y: number; zoom: number };
 
 type Drag =
@@ -165,9 +187,12 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   // وقلاب المؤقت) تُمرَّر بين الخطوات.
   const [dcState, setDcState] = useState<DcState>(EMPTY_DC_STATE);
   const [analogSamples, setAnalogSamples] = useState<AnalogSample[]>([]);
+  const [scopeSamples, setScopeSamples] = useState<ScopeSample[]>([]);
   const hasDynamic = useMemo(() => live.components.some((c) => isDynamic(c.kind)), [live]);
   const hasTimer = useMemo(() => live.components.some((c) => c.kind === "timer555"), [live]);
   const hasSwitching = useMemo(() => live.components.some((c) => SWITCHING[c.kind]), [live]);
+  const acFreq = useMemo(() => acFrequency(live), [live]);
+  const scopes = useMemo(() => live.components.filter((c) => c.kind === "oscilloscope").map((c) => ({ id: c.id, label: c.label })), [live]);
   // دارة تجمع عناصر منطقية وكهربائية: المحركان معًا عبر الجسر (mixed.ts)، والزمن يجري دائمًا.
   const mixedCircuit = useMemo(() => isMixedCircuit(live), [live]);
   const run = useMemo(
@@ -190,7 +215,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   const showsLogic = isLogic || isMixed;
   const analog = useMemo(() => analogSignals(live), [live]);
   const showsAnalog = (run?.engine === "dc" && hasDynamic) || (isMixed && analog.length > 0);
-  const analogWindow = 10;
+  const analogWindow = useMemo(() => timeWindowOf(live, 4), [live]);
 
   // في الدارة المختلطة تتلون حسب القيمة المنطقية فقط الأسلاك التي تمس عنصرًا منطقيًا.
   const logicWires = useMemo(() => {
@@ -210,7 +235,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     );
     // eslint-disable-next-line react-hooks/set-state-in-effect -- عينة جديدة بعد كل خطوة زمنية
     setAnalogSamples((h) => appendAnalogSample(h, { t: simTime, values }, analogWindow));
-  }, [dc, showsAnalog, analog, simTime]);
+  }, [dc, showsAnalog, analog, simTime, analogWindow]);
 
   useEffect(() => {
     if (!logic) return;
@@ -237,10 +262,12 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   });
   const advanceTo = useCallback((target: number) => {
     const { live: c, logicState: start, simTime: from, dcState: dcStart } = latest.current;
+    const hasScope = c.components.some((x) => x.kind === "oscilloscope");
+    const scope: ScopeSample[] = [];
     if (isMixedCircuit(c)) {
       // خطوات من 1 ms على الأكثر، وأقصر من ربع دورة أسرع ساعة منطقية حتى لا تفوتنا جبهة.
       const f = clockFrequencies(c);
-      const maxDt = Math.min(1e-3, f.length ? 1 / (4 * Math.max(...f)) : 1e-3);
+      const maxDt = Math.min(maxStep(c), f.length ? 1 / (4 * Math.max(...f)) : 1e-3);
       const n = Math.min(400, Math.max(1, Math.ceil((target - from) / maxDt)));
       const dt = (target - from) / n;
       let state: MixedState = { dc: dcStart, logic: start };
@@ -248,27 +275,31 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
         const r = simulateMixed(c, state, from + i * dt, dt);
         if (!r.ok) break;
         state = r.state;
+        if (hasScope) scope.push(scopeSample(c, from + i * dt, r.components));
       }
       latest.current = { ...latest.current, dcState: state.dc, logicState: state.logic, simTime: target };
       setDcState(state.dc);
       setLogicState(state.logic);
       setSimTime(target);
+      if (hasScope) setScopeSamples((h) => appendScopeSamples(h, scope, timeWindowOf(c, 2)));
       return;
     }
     if (c.components.some((x) => isDynamic(x.kind))) {
-      // خطوات من 1 ms على الأكثر (أويلر العكسية)، حتى 400 خطوة لكل نبضة مؤقت.
+      // خطوات من 1 ms على الأكثر (أويلر العكسية)، و T/200 للمولد المتناوب، حتى 400 خطوة لكل نبضة مؤقت.
       // stepTransient يحدد داخل الخطوة لحظة انقلاب قلاب NE555 بدقة.
-      const n = Math.min(400, Math.max(1, Math.ceil((target - from) / 1e-3)));
+      const n = Math.min(400, Math.max(1, Math.ceil((target - from) / maxStep(c))));
       const dt = (target - from) / n;
       let state = dcStart;
-      for (let i = 0; i < n; i++) {
+      for (let i = 1; i <= n; i++) {
         const r = stepTransient(c, state, dt);
         if (!r.ok) break;
         state = r.state;
+        if (hasScope) scope.push(scopeSample(c, from + i * dt, r.components));
       }
       latest.current = { ...latest.current, dcState: state, simTime: target };
       setDcState(state);
       setSimTime(target);
+      if (hasScope) setScopeSamples((h) => appendScopeSamples(h, scope, timeWindowOf(c, 2)));
       return;
     }
     const f = clockFrequencies(c);
@@ -547,6 +578,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     setSamples([]);
     setDcState(EMPTY_DC_STATE);
     setAnalogSamples([]);
+    setScopeSamples([]);
     setPaused(false);
   };
 
@@ -606,6 +638,8 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
           onNew={newCircuit}
           running={running}
           onToggleRun={() => {
+            // التيار المتناوب بالحركة البطيئة افتراضيًا: دور واحد في الثانية (50 Hz ⇒ ×0.02).
+            if (!running && acFrequency(live) > 0) setTimeScale(Math.min(1, 1 / acFrequency(live)));
             setRunning((r) => !r);
             resetSimulation();
           }}
@@ -766,6 +800,9 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
         </div>
         {showsLogic && <TimingDiagram signals={signals} history={samples} now={simTime} window={timeWindow} />}
         {showsAnalog && <AnalogChart signals={analog} history={analogSamples} now={simTime} window={analogWindow} />}
+        {running && dc && scopes.length > 0 && (
+          <OscilloscopePanel scopes={scopes} history={scopeSamples} now={simTime} window={timeWindowOf(live, 2)} period={acFreq > 0 ? 1 / acFreq : null} />
+        )}
       </section>
 
       <aside className="order-2 border-line bg-white p-3 lg:order-none lg:border-s">

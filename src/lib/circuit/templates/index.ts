@@ -14,14 +14,47 @@ import { buildCircuit, type Builder } from "./build";
 //   عنصر بطرفين: (x-2,y) و (x+2,y) — مولد: + يسارًا و − يمينًا
 //   NE555: TRIG (x-4,y-2) THR (x-4,y) DIS (x-4,y+2) — OUT (x+4,y-2) RST (x+4,y) CV (x+4,y+2) — VCC (x,y-4) GND (x,y+4)
 
-export type TemplateCategory = "sequential-logic" | "timers" | "electronics" | "electricity-basics";
+export type TemplateCategory = "sequential-logic" | "timers" | "electronics" | "ac" | "electricity-basics";
 
 export const TEMPLATE_CATEGORIES: { id: TemplateCategory; label: string }[] = [
   { id: "sequential-logic", label: "المنطق التعاقبي" },
   { id: "timers", label: "المؤجلات و NE555" },
   { id: "electronics", label: "الثنائيات والترانزستورات" },
+  { id: "ac", label: "التيار المتناوب والتقويم" },
   { id: "electricity-basics", label: "أساسيات الكهرباء" },
 ];
+
+// ثنائيات قوالب التقويم مثالية (عتبة 0 V)، كما في قوانين الدرس (قرار المالك).
+const IDEAL_DIODE = { threshold: 0 };
+
+// جسر غريتز: المولد المتناوب (12 V، 50 Hz) عمودي في (0, 6)، والثنائيات الأربعة بين x = 6 و x = 10.
+// S+ = العمود x = 12 (الخط السفلي y = 10)، S− = العمود x = 14 (الخط العلوي y = 6).
+// الحمولة R والمقياسان (ومكثفة التنعيم C إن وُجدت) بينهما، مُدارة لتقرأ موجبًا، ثم راسم الاهتزاز.
+function graetzBridge(b: Builder, capacitance?: number) {
+  b.add("ac_source", 0, 6, { vertical: true, label: "G", props: { voltage: 12, frequency: 50 } });
+  b.add("diode", 8, 2, { label: "D1", props: IDEAL_DIODE });
+  b.add("diode", 8, 6, { label: "D3", reversed: true, props: IDEAL_DIODE });
+  b.add("diode", 8, 10, { label: "D2", props: IDEAL_DIODE });
+  b.add("diode", 8, 14, { label: "D4", reversed: true, props: IDEAL_DIODE });
+  b.add("resistor", 18, 8, { vertical: true, reversed: true, label: "R", props: { resistance: 100 } });
+  b.add("voltmeter", 22, 8, { vertical: true, reversed: true, label: "VD" });
+  b.add("voltmeter", 26, 8, { vertical: true, reversed: true, label: "VA", props: { ac: true } });
+  if (capacitance) b.add("capacitor", 30, 8, { vertical: true, reversed: true, label: "C", props: { capacitance } });
+  const right = capacitance ? 30 : 26;
+  const sx = right + 14;
+  // الراسم: Y1 (sx−3, 7) على S+، و ⏚ (sx, 11) على S−. Y2 غير موصول.
+  b.add("oscilloscope", sx, 8, { label: "Osc" });
+  b.wire([6, 2], [6, 6]);
+  b.wire([6, 10], [6, 14]);
+  b.wire([0, 4], [6, 4]);
+  b.wire([0, 8], [0, 12], [6, 12]);
+  b.wire([10, 2], [12, 2], [12, 10], [10, 10]);
+  b.wire([10, 6], [14, 6], [14, 14], [10, 14]);
+  b.wire([14, 6], [right, 6]);
+  b.wire([12, 10], [right, 10]);
+  b.wire([right, 10], [sx - 4, 10], [sx - 4, 7], [sx - 3, 7]);
+  b.wire([right, 6], [sx + 3, 6], [sx + 3, 12], [sx, 12], [sx, 11]);
+}
 
 // طابق تبديل: قاطعة K من خط التغذية، مقاومة القاعدة RB، الترانزستور T، ومصباح H في دارة المجمع.
 // التغذية VCC في (4, 8)، الخط العلوي y = 1 والسفلي y = 14. الترانزستور في (bx, 10):
@@ -597,6 +630,82 @@ export const TEMPLATES: CircuitTemplate[] = [
       b.wire([21, 11], [21, 14]);
       b.wire([15, 12], [15, 14]);
     }),
+  }),
+
+  // ---------------- التيار المتناوب والتقويم ----------------
+  T({
+    slug: "half-wave-rectifier",
+    title: "التقويم أحادي النوبة بثنائي",
+    category: "ac",
+    summary:
+      "شغّل الدارة (بالحركة البطيئة: دور واحد في الثانية). على راسم الاهتزاز: Y1 توتر الحمولة و Y2 توتر المولد. يمرر الثنائي النوبات الموجبة فقط.",
+    explanation: [
+      "المولد يعطي توترًا جيبيًا u(t) = U √2 sin(2π f t). قيمته المنتجة U = 12 V، فقيمته العظمى Umax = 12 × √2 ≈ 17 V، وتواتره f = 50 Hz (الدور T = 20 ms).",
+      "في النوبة الموجبة يكون الثنائي مارًّا، فتأخذ الحمولة توتر المولد. في النوبة السالبة يكون محصورًا فيبقى توتر الحمولة 0 V.",
+      "القيمة المتوسطة لتوتر الحمولة: Umoy = Umax / π ≈ 5.4 V، وهي ما يقرؤه الفولطمتر VD في وضع DC. القيمة المنتجة: Ueff = Umax / 2 ≈ 8.5 V، وهي ما يقرؤه VA في وضع AC.",
+      "الثنائيات هنا مثالية (عتبة 0 V)، كما في قوانين الدرس.",
+    ],
+    tryThis: [
+      "قارن قراءة VD بـ Umax / π، وقراءة VA بـ Umax / 2. قارنها أيضًا بمقادير الراسم.",
+      "اجعل عتبة الثنائي 0.7 V: كيف تتغير القيمة المتوسطة؟",
+      "احسب الشدة المتوسطة في الحمولة: Imoy = Umoy / R.",
+      "غيّر سرعة الزمن لترى عدة أدوار.",
+    ],
+    lessonSlugs: ["rectified-values"],
+    circuit: buildCircuit((b) => {
+      b.add("ac_source", 2, 6, { vertical: true, label: "G", props: { voltage: 12, frequency: 50 } });
+      b.add("diode", 8, 4, { label: "D", props: IDEAL_DIODE });
+      b.add("resistor", 14, 6, { vertical: true, label: "R", props: { resistance: 100 } });
+      b.add("voltmeter", 18, 6, { vertical: true, label: "VD" });
+      b.add("voltmeter", 22, 6, { vertical: true, label: "VA", props: { ac: true } });
+      // الراسم: Y1 (25,4) على الحمولة، Y2 (25,6) على المولد، ⏚ (28,8) على الخط السفلي.
+      b.add("oscilloscope", 28, 5, { label: "Osc" });
+      b.wire([2, 4], [6, 4]);
+      b.wire([10, 4], [25, 4]);
+      b.wire([2, 8], [28, 8]);
+      // سلك Y2 يقطع الخط العلوي دون أن يتصل به.
+      b.wire([4, 4], [4, 2], [24, 2], [24, 6], [25, 6]);
+    }),
+  }),
+  T({
+    slug: "bridge-rectifier",
+    title: "التقويم ثنائي النوبة بجسر غريتز",
+    category: "ac",
+    summary:
+      "أربعة ثنائيات في جسر: تمر النوبتان في الحمولة R في الاتجاه نفسه. راقب توتر الحمولة على راسم الاهتزاز وقراءتي الفولطمترين.",
+    explanation: [
+      "في النوبة الموجبة يمر التيار عبر D1 ثم الحمولة ثم D4. في النوبة السالبة يمر عبر D2 ثم الحمولة ثم D3. في الحالتين يمر في الحمولة في الاتجاه نفسه.",
+      "توتر الحمولة سلسلة من الأقواس الموجبة، دورها T / 2 = 10 ms.",
+      "القيمة المتوسطة: Umoy = 2 Umax / π ≈ 10.8 V، ضعف التقويم أحادي النوبة. القيمة المنتجة: Ueff = Umax / √2 = 12 V، مثل المولد.",
+      "الثنائيات هنا مثالية (عتبة 0 V). في الواقع يمر التيار دائمًا في ثنائيين، فيضيع حوالي 2 × 0.7 V.",
+    ],
+    tryThis: [
+      "قارن قراءة VD بـ 2 Umax / π.",
+      "انقر على كل ثنائي أثناء التشغيل: أي ثنائيين مارّان في كل نوبة؟",
+      "اجعل عتبة الثنائيات 0.7 V: كم ينقص التوتر الأعظمي على الحمولة؟",
+    ],
+    lessonSlugs: ["rectified-values"],
+    circuit: buildCircuit((b) => graetzBridge(b)),
+  }),
+  T({
+    slug: "bridge-rectifier-filter",
+    title: "التقويم ثنائي النوبة مع التنعيم بمكثفة",
+    category: "ac",
+    summary:
+      "جسر غريتز ومكثفة تنعيم 1000 µF على الحمولة: التوتر يصبح شبه مستمر. راقب التموج على راسم الاهتزاز. هذا مبدأ تغذية مستمرة من القطاع.",
+    explanation: [
+      "تشحن المكثفة حتى Umax عندما يكون توتر الجسر أكبر من توترها، ثم تفرغ في الحمولة R عندما ينزل توتر الجسر. لذلك لا يرجع توتر الحمولة إلى الصفر.",
+      "يبقى تموج صغير ΔU يقدَّر بـ ΔU ≈ I / (2 f C). هنا I ≈ 0.17 A و C = 1000 µF، فـ ΔU ≈ 1.7 V.",
+      "كلما كبرت C أو صغرت شدة الحمولة صغر التموج، فاقترب التوتر من توتر مستمر قيمته قريبة من Umax.",
+      "عند التشغيل تكون المكثفة فارغة: تحتاج بضعة أدوار حتى تستقر.",
+    ],
+    tryThis: [
+      "اقرأ Umax و Umin على الراسم، واحسب التموج ΔU = Umax − Umin، وقارنه بـ I / (2 f C).",
+      "اجعل C = 2200 µF: كم يصبح التموج؟",
+      "اجعل R = 1 kΩ: لماذا يصغر التموج؟",
+    ],
+    lessonSlugs: ["rectified-values"],
+    circuit: buildCircuit((b) => graetzBridge(b, 1000e-6)),
   }),
   T({
     slug: "register-d-flipflops",

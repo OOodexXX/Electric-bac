@@ -54,6 +54,9 @@ const twoTerminal: Terminal[] = [
 ];
 const twoBox = { x: -40, y: -16, w: 80, h: 32 };
 
+// وضع جهاز القياس في دارة فيها تيار متناوب: DC يعرض القيمة المتوسطة، و AC القيمة المنتجة (على دور كامل).
+const meterMode: PropDef = { key: "ac", label: "الوضع", type: "boolean", default: false, on: "AC (القيمة المنتجة)", off: "DC (القيمة المتوسطة)" };
+
 const gate2: Terminal[] = [
   { name: "A", x: -3, y: -1 },
   { name: "B", x: -3, y: 1 },
@@ -160,7 +163,7 @@ export const CATALOG = {
     prefix: "A",
     terminals: twoTerminal,
     box: twoBox,
-    props: [],
+    props: [meterMode],
   }),
   voltmeter: def({
     label: "فولطمتر",
@@ -170,10 +173,11 @@ export const CATALOG = {
     prefix: "V",
     terminals: twoTerminal,
     box: twoBox,
-    props: [],
+    props: [meterMode],
   }),
   oscilloscope: def({
     label: "راسم الاهتزاز",
+    simulation: "dc",
     french: "Oscilloscope",
     category: "measure",
     prefix: "Osc",
@@ -455,6 +459,7 @@ export const CATALOG = {
   // الطاقة والتيار المتناوب
   ac_source: def({
     label: "مولد جهد متناوب",
+    simulation: "dc",
     french: "Générateur de tension alternative",
     category: "power",
     prefix: "G",

@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import { setProp, type Circuit } from "./model";
+import { EMPTY_DC_STATE, simulate, type DcState, type SimulationOk } from "./simulate";
+import { buildCircuit, type Builder } from "./templates/build";
+
+// المولد المتناوب: u(t) = U √2 sin(2π f t)، و U القيمة المنتجة. أجهزة القياس على دور كامل:
+// DC = القيمة المتوسطة، AC = القيمة المنتجة. الثنائيات هنا مثالية (عتبة 0 V) كما في قوانين الدرس.
+
+const U = 12;
+const F = 50;
+const T = 1 / F;
+const UMAX = U * Math.SQRT2;
+
+const idOf = (c: Circuit, label: string) => c.components.find((x) => x.label === label)!.id;
+
+// يتقدم بخطوات T / 200 ويُرجع آخر نتيجة، وكل النتائج إن طُلبت.
+function run(circuit: Circuit, periods: number, start: DcState = EMPTY_DC_STATE) {
+  let state = start;
+  const all: SimulationOk[] = [];
+  for (let i = 0; i < Math.round(periods * 200); i++) {
+    const r = simulate(circuit, { state, dt: T / 200 });
+    if (!r.ok) throw new Error(r.errors[0].message);
+    state = r.state;
+    all.push(r);
+  }
+  return { last: all[all.length - 1], all, state };
+}
+const reading = (r: SimulationOk, c: Circuit, label: string) => r.components[idOf(c, label)].reading!;
+
+// مقياسان على الحمولة: VD (وضع DC، المتوسطة) و VA (وضع AC، المنتجة).
+function meters(b: Builder, x: number, top: number, bottom: number) {
+  b.add("voltmeter", x, (top + bottom) / 2, { vertical: true, label: "VD" });
+  b.add("voltmeter", x + 4, (top + bottom) / 2, { vertical: true, label: "VA", props: { ac: true } });
+}
+
+describe("AC source", () => {
+  // المولد G عمودي في (0,4): طرفه الأول (0,2) هو المرجع الموجب لإشارة u(t). المقاومة R ثم المقياسان.
+  const sine = buildCircuit((b) => {
+    b.add("ac_source", 0, 4, { vertical: true, label: "G", props: { voltage: U, frequency: F } });
+    b.add("resistor", 8, 4, { vertical: true, label: "R", props: { resistance: 100 } });
+    meters(b, 12, 2, 6);
+    b.wire([0, 2], [16, 2]);
+    b.wire([0, 6], [16, 6]);
+  });
+
+  it("follows u(t) = U √2 sin(2π f t)", () => {
+    const quarter = run(sine, 0.25).last;
+    expect(quarter.components[idOf(sine, "R")].voltage).toBeCloseTo(UMAX, 3);
+    const threeQuarters = run(sine, 0.75).last;
+    expect(threeQuarters.components[idOf(sine, "R")].voltage).toBeCloseTo(-UMAX, 3);
+  });
+
+  it("a DC meter reads its average (0 V), an AC meter its RMS value (U)", () => {
+    const r = run(sine, 2).last;
+    expect(reading(r, sine, "VD").value).toBeCloseTo(0, 2);
+    expect(reading(r, sine, "VA").value).toBeCloseTo(U, 2);
+    expect(reading(r, sine, "VA").text).toBe("AC 12 V");
+  });
+
+  it("a lamp on 12 V RMS shines as on 12 V DC, without an overload warning at the peaks", () => {
+    const c = setProp(
+      { ...sine, components: sine.components.map((x) => (x.label === "R" ? { ...x, kind: "lamp" as const, props: { ratedVoltage: 12, ratedPower: 5 } } : x)) },
+      idOf(sine, "G"),
+      "voltage",
+      U,
+    );
+    const { last, all } = run(c, 2);
+    expect(last.components[idOf(c, "R")].brightness).toBeCloseTo(1, 2);
+    expect(all.slice(200).every((r) => !r.warnings.some((w) => w.code === "lamp-overload"))).toBe(true);
+  });
+});
+
+describe("rectifiers (ideal diodes)", () => {
+  const ideal = { threshold: 0 };
+
+  it("half-wave: Umoy = Umax / π and Ueff = Umax / 2", () => {
+    const c = buildCircuit((b) => {
+      b.add("ac_source", 0, 4, { vertical: true, props: { voltage: U, frequency: F } });
+      b.add("diode", 4, 2, { label: "D", props: ideal });
+      b.add("resistor", 8, 4, { vertical: true, label: "R", props: { resistance: 100 } });
+      meters(b, 12, 2, 6);
+      b.wire([0, 2], [2, 2]);
+      b.wire([6, 2], [16, 2]);
+      b.wire([0, 6], [16, 6]);
+    });
+    const r = run(c, 3).last;
+    expect(reading(r, c, "VD").value).toBeCloseTo(UMAX / Math.PI, 1);
+    expect(reading(r, c, "VA").value).toBeCloseTo(UMAX / 2, 1);
+  });
+
+  // جسر غريتز: نفس تركيب اختبار الجسر في diodes.test.ts، بمولد متناوب.
+  function bridge(capacitance?: number) {
+    return buildCircuit((b) => {
+      b.add("ac_source", 0, 6, { vertical: true, props: { voltage: U, frequency: F } });
+      b.add("diode", 8, 2, { props: ideal });
+      b.add("diode", 8, 6, { reversed: true, props: ideal });
+      b.add("diode", 8, 10, { props: ideal });
+      b.add("diode", 8, 14, { reversed: true, props: ideal });
+      // S+ = العمود x = 12، S− = العمود x = 14. الحمولة R والمقياسان بين S+ (أسفل) و S− (أعلى)، مُدارة لتقرأ موجبًا.
+      b.add("resistor", 18, 8, { vertical: true, label: "R", props: { resistance: 100 } });
+      b.add("voltmeter", 22, 8, { vertical: true, reversed: true, label: "VD" });
+      b.add("voltmeter", 26, 8, { vertical: true, reversed: true, label: "VA", props: { ac: true } });
+      if (capacitance) b.add("capacitor", 30, 8, { vertical: true, reversed: true, label: "C", props: { capacitance } });
+      const right = capacitance ? 30 : 26;
+      b.wire([6, 2], [6, 6]);
+      b.wire([6, 10], [6, 14]);
+      b.wire([0, 4], [6, 4]);
+      b.wire([0, 8], [0, 12], [6, 12]);
+      b.wire([10, 2], [12, 2], [12, 10], [10, 10]);
+      b.wire([10, 6], [14, 6], [14, 14], [10, 14]);
+      b.wire([14, 6], [right, 6]);
+      b.wire([12, 10], [right, 10]);
+    });
+  }
+
+  it("Graetz bridge: Umoy = 2 Umax / π and Ueff = Umax / √2 = U", () => {
+    const c = bridge();
+    const r = run(c, 3).last;
+    expect(reading(r, c, "VD").value).toBeCloseTo((2 * UMAX) / Math.PI, 1);
+    expect(reading(r, c, "VA").value).toBeCloseTo(U, 1);
+  });
+
+  it("a filter capacitor keeps the output near Umax, with a ripple ΔU ≈ I / (2 f C)", () => {
+    const c = bridge(1000e-6);
+    const { all } = run(c, 12);
+    const lastPeriod = all.slice(-200).map((r) => r.components[idOf(c, "C")].voltage);
+    const max = Math.max(...lastPeriod);
+    const min = Math.min(...lastPeriod);
+    expect(max).toBeCloseTo(UMAX, 1);
+    // I ≈ Umax / R ≈ 0.17 A ⇒ ΔU ≈ 0.17 / (2 × 50 × 1 mF) ≈ 1.7 V.
+    expect(max - min).toBeGreaterThan(1.2);
+    expect(max - min).toBeLessThan(1.9);
+  });
+});
+
+describe("oscilloscope", () => {
+  it("shows each channel's voltage relative to its ground terminal, and nothing on an unconnected channel", () => {
+    const c = buildCircuit((b) => {
+      b.add("ac_source", 0, 4, { vertical: true, props: { voltage: U, frequency: F } });
+      b.add("resistor", 8, 4, { vertical: true, props: { resistance: 100 } });
+      // Y1 (9,1)، Y2 (9,3)، ⏚ (12,5).
+      b.add("oscilloscope", 12, 2, { label: "Osc" });
+      b.wire([0, 2], [8, 2]);
+      b.wire([0, 6], [12, 6], [12, 5]);
+      b.wire([8, 2], [8, 1], [9, 1]);
+    });
+    const r = run(c, 0.25).last;
+    const scope = r.components[idOf(c, "Osc")].scope!;
+    expect(scope.y1).toBeCloseTo(UMAX, 3);
+    expect(scope.y2).toBeNull();
+  });
+});

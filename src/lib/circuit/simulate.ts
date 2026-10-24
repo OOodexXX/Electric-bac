@@ -87,7 +87,12 @@ export type ComponentResult = {
   transistor?: TransistorInternals;
   mosfet?: MosfetInternals;
   relay?: RelayInternals;
+  // لراسم الاهتزاز: توتر كل قناة بالنسبة لمربط الأرضي ⏚ (null إذا كانت القناة غير موصولة).
+  scope?: { y1: number | null; y2: number | null };
 };
+
+// تراكم قيمة جهاز قياس خلال الدور الجاري، وآخر قيمتين على دور كامل.
+export type MeterAccumulator = { elapsed: number; sum: number; sumSq: number; average?: number; rms?: number };
 
 export type TimerInternals = {
   // المقارن الأول: TRIG < ⅓ VCC (بدقة: < CV / 2) ⇒ يضبط القلاب (S).
@@ -115,6 +120,9 @@ export type DcState = {
   // حالة كل عنصر غير خطي (ثنائي، ترانزستور، مرحل). للمرحل هي ذاكرة حقيقية (تخلّف بين الإغلاق والفتح)،
   // وللباقي تخمين أول للخطوة التالية فقط.
   modes?: Record<string, SwitchingMode>;
+  // الزمن المحاكى عند هذه الحالة (للمولد المتناوب)، وتراكم أجهزة القياس على الدور الجاري.
+  time?: number;
+  meters?: Record<string, MeterAccumulator>;
 };
 export const EMPTY_DC_STATE: DcState = { capVoltage: {}, indCurrent: {} };
 // المحاكاة مع الزمن: الحالة السابقة وطول الخطوة dt بالثانية.
@@ -305,7 +313,13 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   const grounds = circuit.components.filter((c) => c.kind === "ground");
   for (const g of grounds.slice(1)) conductive.union(terminals.get(g.id)![0], terminals.get(grounds[0].id)![0]);
 
-  const sources = circuit.components.filter((c) => c.kind === "dc_source");
+  // المولدات: المستمر بتوتر ثابت، والمتناوب بـ u(t) = U √2 sin(2π f t) في نهاية الخطوة.
+  const sources = circuit.components.filter((c) => c.kind === "dc_source" || c.kind === "ac_source");
+  const time = transient ? (transient.state.time ?? 0) + transient.dt : 0;
+  const sourceVoltage = (s: CircuitComponent) =>
+    s.kind === "ac_source"
+      ? (s.props.voltage as number) * Math.SQRT2 * Math.sin(2 * Math.PI * (s.props.frequency as number) * time)
+      : (s.props.voltage as number);
   for (const s of sources) {
     const [plus, minus] = terminals.get(s.id)!;
     if (conductive.find(plus) === conductive.find(minus)) {
@@ -319,7 +333,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   if (errors.length > 0) return { ok: false, errors, warnings };
 
   for (const c of circuit.components) {
-    if (c.kind === "ground" || c.kind === "dc_source" || c.kind === "switch" || c.kind === "push_button") continue;
+    if (c.kind === "ground" || c.kind === "dc_source" || c.kind === "ac_source" || c.kind === "switch" || c.kind === "push_button") continue;
     if (conducts(c)) continue;
     const t = terminals.get(c.id)!;
     if (t.length >= 2 && t.every((node) => conductive.find(node) === conductive.find(t[0]))) {
@@ -406,7 +420,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
     for (const w of circuit.wires) islands.union(nodeOf(w.a), nodeOf(w.b));
     for (const c of circuit.components) {
       const t = terminals.get(c.id)!;
-      if (rOf(c) !== null || c.kind === "dc_source" || reactive(c)) islands.union(t[0], t[1]);
+      if (rOf(c) !== null || c.kind === "dc_source" || c.kind === "ac_source" || reactive(c)) islands.union(t[0], t[1]);
       if (c.kind === "ground") islands.union(t[0], reference);
       if (c.kind === "timer555") {
         for (const pin of [PIN.cv, PIN.out, PIN.gnd]) islands.union(t[PIN.vcc], t[pin]);
@@ -498,7 +512,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
         A[col(minus)][k] -= 1;
         A[k][col(minus)] -= 1;
       }
-      rhs[k] = s.props.voltage as number;
+      rhs[k] = sourceVoltage(s);
     });
 
     return size > 0 ? solveLinear(A, rhs) : [];
@@ -596,8 +610,45 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
 
   // ---------- النتائج ----------
   const components: Record<string, ComponentResult> = {};
-  const state: DcState = { capVoltage: {}, indCurrent: {}, latch: { ...latch }, modes: { ...modes } };
+  const state: DcState = { capVoltage: {}, indCurrent: {}, latch: { ...latch }, modes: { ...modes }, time, meters: {} };
+
+  // في دارة فيها مولد متناوب: أجهزة القياس تعرض القيمة المتوسطة (DC) أو المنتجة (AC) على آخر دور كامل،
+  // والمصباح يضيء حسب استطاعته المتوسطة (للمصباح عطالة حرارية: لا يومض مع الإشارة).
+  const acSource = sources.find((s) => s.kind === "ac_source" && (s.props.frequency as number) > 0);
+  const period = acSource && transient ? 1 / (acSource.props.frequency as number) : null;
+  const accumulate = (key: string, value: number) => {
+    if (!period) return null;
+    const dt = transient!.dt;
+    const a = { ...(transient!.state.meters?.[key] ?? { elapsed: 0, sum: 0, sumSq: 0 }) };
+    a.elapsed += dt;
+    a.sum += value * dt;
+    a.sumSq += value * value * dt;
+    const running = { average: a.sum / a.elapsed, rms: Math.sqrt(a.sumSq / a.elapsed) };
+    if (a.elapsed >= period - dt / 2) {
+      a.average = running.average;
+      a.rms = running.rms;
+      a.elapsed = 0;
+      a.sum = 0;
+      a.sumSq = 0;
+    }
+    state.meters![key] = a;
+    // قبل اكتمال أول دور نعرض القيمة على الجزء المنقضي منه.
+    return a.average !== undefined ? { average: a.average, rms: a.rms!, complete: true } : { ...running, complete: false };
+  };
+  const meterReading = (c: CircuitComponent, value: number, unit: string): Reading => {
+    const m = accumulate(c.id, value);
+    if (!m) return { value, unit, text: formatSI(value, unit) };
+    const shown = c.props.ac === true ? m.rms : m.average;
+    return { value: shown, unit, text: `${c.props.ac === true ? "AC" : "DC"} ${formatSI(shown, unit)}` };
+  };
+
   for (const c of circuit.components) {
+    if (c.kind === "oscilloscope") {
+      const t = terminals.get(c.id)!;
+      const channel = (pin: number) => (floating(c, pin) ? null : cleanVoltage(V(t[pin]) - V(t[2])));
+      components[c.id] = { current: 0, voltage: 0, power: 0, scope: { y1: channel(0), y2: channel(1) } };
+      continue;
+    }
     if (SWITCHING[c.kind]) {
       const r = handler(c).result(c, terminals.get(c.id)!, modes[c.id], V);
       components[c.id] = r.result;
@@ -621,7 +672,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
     const t = terminals.get(c.id)!;
     const voltage = t.length >= 2 ? V(t[0]) - V(t[1]) : 0;
     let current = 0;
-    if (c.kind === "dc_source") current = x[n - 1 + sources.indexOf(c)];
+    if (c.kind === "dc_source" || c.kind === "ac_source") current = x[n - 1 + sources.indexOf(c)];
     else if (reactive(c) && c.kind === "capacitor") {
       current = ((c.props.capacitance as number) / transient!.dt) * (voltage - (transient!.state.capVoltage[c.id] ?? 0));
     } else if (reactive(c)) {
@@ -639,17 +690,18 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
 
     if (c.kind === "lamp") {
       const rated = c.props.ratedPower as number;
-      result.brightness = Math.max(0, result.power / rated);
-      if (result.power > rated * 1.1) {
+      const power = accumulate(`${c.id}:p`, result.power)?.average ?? result.power;
+      result.brightness = Math.max(0, power / rated);
+      if (power > rated * 1.1) {
         warnings.push({
           code: "lamp-overload",
-          message: `المصباح ${c.label} يستقبل ${formatSI(result.power, "W")}، أكثر من استطاعته الاسمية ${formatSI(rated, "W")}. في الواقع قد يحترق.`,
+          message: `المصباح ${c.label} يستقبل ${formatSI(power, "W")}، أكثر من استطاعته الاسمية ${formatSI(rated, "W")}. في الواقع قد يحترق.`,
           componentIds: [c.id],
         });
       }
     }
-    if (c.kind === "ammeter") result.reading = { value: current, unit: "A", text: formatSI(current, "A") };
-    if (c.kind === "voltmeter") result.reading = { value: shownVoltage, unit: "V", text: formatSI(shownVoltage, "V") };
+    if (c.kind === "ammeter") result.reading = meterReading(c, current, "A");
+    if (c.kind === "voltmeter") result.reading = meterReading(c, shownVoltage, "V");
     if (c.kind === "capacitor") result.reading = { value: shownVoltage, unit: "V", text: `u = ${formatSI(shownVoltage, "V")}` };
     if (c.kind === "inductor") result.reading = { value: current, unit: "A", text: `i = ${formatSI(current, "A")}` };
     if (c.kind === "wattmeter") {
