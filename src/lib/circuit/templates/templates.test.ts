@@ -5,6 +5,7 @@ import { setProp, type Circuit } from "../model";
 import { runCircuit } from "../run";
 import { EMPTY_DC_STATE, simulate, stepTransient, type DcState, type SimulationOk } from "../simulate";
 import { parseCircuit, serializeCircuit } from "../storage";
+import { EMPTY_MIXED_STATE, simulateMixed, type MixedOk, type MixedState } from "../mixed";
 import { getTemplate, TEMPLATES, templatesForLesson } from "./index";
 
 const circuitOf = (slug: string) => getTemplate(slug)!.circuit;
@@ -49,7 +50,7 @@ describe("template library", () => {
     const run = runCircuit(t.circuit);
     expect(run.result.ok, JSON.stringify(!run.result.ok && run.result.errors)).toBe(true);
     if (run.result.ok) {
-      const bad = run.result.warnings.filter((w) => w.code === "logic-floating" || w.code === "shorted-component" || w.code === "timer-floating" || w.code === "timer-supply");
+      const bad = run.result.warnings.filter((w) => w.code === "logic-floating" || w.code === "shorted-component" || w.code === "timer-floating" || w.code === "timer-supply" || w.code.startsWith("bridge-"));
       expect(bad.map((w) => w.message)).toEqual([]);
     }
   });
@@ -234,4 +235,47 @@ describe("NE555 templates", () => {
     const held = advance(setProp(c, idOf(c, "BP"), "pressed", true), 1.5, EMPTY_DC_STATE);
     expect(held.samples.at(-1)!.out).toBeGreaterThan(11);
   });
+});
+
+describe("counting-timer-ne555", () => {
+  // يتقدم بخطوات 1 ms كما يفعل المختبر في الدارات المختلطة.
+  const advance = (circuit: Circuit, seconds: number, start: MixedState, t0 = 0) => {
+    let state = start;
+    const samples: { t: number; fin: string; n: string; out: number }[] = [];
+    for (let i = 1; i <= Math.round(seconds / 1e-3); i++) {
+      const r = simulateMixed(circuit, state, t0 + i * 1e-3, 1e-3) as MixedOk;
+      if (!r.ok) throw new Error("mixed run failed");
+      state = r.state;
+      samples.push({
+        t: t0 + i * 1e-3,
+        fin: String(r.components[idOf(circuit, "FIN")].logic),
+        n: r.components[idOf(circuit, "CT")].reading!.text,
+        out: r.components[idOf(circuit, "U1")].voltage,
+      });
+    }
+    return { samples, state };
+  };
+  const c = circuitOf("counting-timer-ne555");
+  // أول جبهة يعدها العداد بعد شحن C1 من 0 V ثم تفريغها، ثم جبهة كل دور.
+  const period = Math.LN2 * (10_000 + 2 * 68_000) * 10e-6;
+  const firstEdge = Math.log(3) * (10_000 + 68_000) * 10e-6 + Math.LN2 * 68_000 * 10e-6;
+
+  it("lights FIN after 5 counted pulses, then stops the clock and holds N = 5", () => {
+    const run = advance(c, 8, EMPTY_MIXED_STATE);
+    const done = run.samples.find((s) => s.fin === "1")!;
+    expect(done.t).toBeCloseTo(firstEdge + 4 * period, 1);
+    expect(run.samples.filter((s) => s.t < done.t).every((s) => s.fin === "0")).toBe(true);
+    const after = run.samples.filter((s) => s.t > done.t + 0.05);
+    expect(after.every((s) => s.n === "N = 5" && s.fin === "1" && s.out < 0.01)).toBe(true);
+  }, 30_000);
+
+  it("RAZ resets the counter and restarts the timing", () => {
+    const first = advance(c, 7, EMPTY_MIXED_STATE);
+    const reset = advance(setProp(c, idOf(c, "RAZ"), "high", true), 0.2, first.state, 7);
+    expect(reset.samples.at(-1)).toMatchObject({ n: "N = 0", fin: "0" });
+    const again = advance(c, 7, reset.state, 7.2);
+    const done = again.samples.find((s) => s.fin === "1");
+    expect(done).toBeDefined();
+    expect(done!.t - 7.2).toBeGreaterThan(4 * period);
+  }, 30_000);
 });

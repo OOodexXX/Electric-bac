@@ -15,26 +15,24 @@ Reference docs:
 
 ## Where we left off (update this section at the end of every task)
 
-Last updated 2026-10-24 (after mixed circuits stage 2: the lab). Everything below is committed on `main`.
+Last updated 2026-10-24 (after mixed circuits stage 3: the session 13 template; the mixed-circuits task is complete). Everything below is committed on `main`.
 
 - **Done:**
   - Site skeleton and navigation.
   - Curriculum: the official 2026/2027 plan, with axis pages and lesson pages that have 10 tabs and no content yet.
   - Lab: editor with 48 elements; DC engine with electron/current animation; capacitor and inductor over time (RC/RL) with voltage/current curves; logic engine with clock, flip-flops, counters, registers and a timing diagram. The time and flow panels are collapsible.
   - NE555 (sessions 5, 6, 14): a behavioral model in the DC engine, tested against the astable and monostable formulas. In the lab it runs in time, its OUT is plotted, and an internals panel is shown. High frequencies are not supported.
-  - Mixed circuits stages 1–2 of 3: the engine bridge (`mixed.ts`, tested), wired into the lab.
-  - 18 circuit templates linked to lessons, including RC charge/discharge (session 12) and the NE555 astable (5, 6) and monostable (5, 14), in a «المؤجلات و NE555» category.
+  - Mixed logic + electrical circuits: the engine bridge (`mixed.ts`, tested) runs in the lab. Logic is 5 V only and logic elements have no supply pins. In the browser, a mixed circuit's simulated time runs at about 80 % of real time (≈ 0.5 ms per step against a 1 ms budget), so values stay correct but the clock looks slower.
+  - 19 circuit templates linked to lessons, in a «المؤجلات و NE555» category: RC charge/discharge (session 12), NE555 astable (5, 6) and monostable (5, 14), and the counting timer «مؤجلة بالعد» (13, a mixed circuit).
   - Real 404s for unknown curriculum URLs.
 - **Waiting on the owner:**
-  - Review the template explanations (all `draft`, including the two NE555 templates) and the French terms in `draft-data.ts`.
+  - Review the template explanations (all `draft`, including the three NE555 templates) and the French terms in `draft-data.ts`.
   - Prepare lesson content (don't write lesson text unless asked).
   - Answer the open questions on Bac factory videos in `docs/decisions.md` (GRAFCET highlighting, fault scenarios, who makes the videos).
-- **In progress: mixed logic + electrical circuits**, plan approved by the owner in three stages:
-  - Stage 3 (next): a draft template for session 13 «مؤجلة بالعدادات»: an NE555 clock (at 5 V) driving a counter.
-  - Out of scope: logic supply pins, logic families (5 V only).
-- **Candidate next tasks** after that. Propose one, then wait for the owner's choice:
+- **Candidate next tasks.** Propose one, then wait for the owner's choice:
   1. Diodes, transistors, AC.
-  2. Phase 1 foundation still missing: Firebase project + accounts, exercise bank with grading, student progress/dashboard, admin panel, full home page. The owner must create the Firebase project; give them step-by-step instructions. The owner wants this done last.
+  2. Speed up mixed circuits so they keep real time (e.g. adaptive dt bounded by the circuit's smallest time constant).
+  3. Phase 1 foundation still missing: Firebase project + accounts, exercise bank with grading, student progress/dashboard, admin panel, full home page. The owner must create the Firebase project; give them step-by-step instructions. The owner wants this done last.
 - **Dev server:** the owner runs `npm run dev` and tests at http://localhost:3000. Git is installed (`C:\Program Files\Git`). There is no remote and nothing is pushed.
 
 ## Commands
@@ -67,6 +65,8 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
   - NE555 (`timer555`, tested in `timer555.test.ts`): a behavioral model of its internals, with no extra MNA unknowns. The internal divider is 5 kΩ VCC–CV plus 10 kΩ CV–GND. The comparators test TRIG < CV/2 and THR > CV. OUT connects through 1 Ω to VCC (Q = 1) or to GND (Q = 0). DIS connects through 1 Ω to GND when Q = 0. RST < 0.7 V resets. Priority is RST > TRIG > THR. Floating TRIG/THR/RST are treated as inactive, with a warning. The flip-flop state lives in `DcState.latch`; it is missing at power-on, which means Q = 0. `simulate` solves, re-evaluates the comparators and re-solves until the flip-flop is stable (8 tries). Without `transient`, an astable never settles, so it warns `timer-unstable`. `stepTransient(circuit, state, dt)` bisects for the instant the flip-flop flips, steps to just before it, then crosses it with a tiny step. The step that flips is solved entirely in the new state, so stepping past the flip would start discharging too early. Pin indices come from the catalog (`PIN`), so don't reorder the 555 terminals without checking `simulate.ts`.
   - NE555 in the editor: `isDynamic` (capacitor, inductor, timer555) makes a DC circuit run in time, and `advanceTo` steps with `stepTransient`. `AnalogChart` plots each timer's OUT as «U1 OUT». `TimerInternals.tsx` shows the comparators (with the compared voltages, from `TimerInternals.voltages`), RST, Q, OUT and DIS in the right-hand aside while running. When a 555 is present, the status bar appends `TIMER_NOTE` (the ideal assumptions). Chart samples are taken once per 50 ms tick, so fast edges look slanted. A quick push-button click can start and end between two ticks, so `release` keeps the button pressed (`pendingRelease`) until simulated time has advanced past the press (`pressedAt`). Otherwise a short press would never trigger the monostable.
   - NE555 templates (`timerSkeleton` in `templates/index.ts`): the 555 sits at (26, 9), rails are y = 1 / 19, there is 10 nF on CV and a 12 V / 1.2 W lamp on OUT (100 mA, under the 555's 200 mA). Some wires cross without connecting (RST over OUT, the TRIG/THR node over DIS), which the layout can't avoid. `templates.test.ts` checks frequency, tH/tL, the 4–8 V swing, the monostable pulse (1.1 RC) and that holding the button keeps OUT high.
+  - `counting-timer-ne555` (session 13) doesn't use `timerSkeleton`. It has a 555 at 5 V driving `counter4`. An AND gate detects N = 5 (Q0 · Q2) and lights FIN. A reversed NOT gate drives RST, which stops the clock, so N holds at 5. RAZ (the counter's R) restarts. Its tests run 8–14 simulated seconds, so they carry a 30 s timeout.
+  - `computeNets` is cached per circuit object (WeakMap), and so is the `mixed.ts` partition. That's safe only because circuits are never mutated after they're built. Keep it that way.
   - `logic.ts`: the logic engine. It uses three values (0, 1, `"X"` = unknown or floating) and zero-delay gates, iterated to a fixed point. `simulateLogic(circuit, state, time)` takes `LogicState` = `{ outputs` (gate outputs by output point) `, memory` (per component id: Q, last clock level, counter value, register bits) `}`, so gate-built latches keep their memory. After each settle, edge-triggered elements (D, T, JK, RSH, counter, shift register; rising edge) sample their inputs together and update, then the engine settles again. This repeats until nothing changes, which is what makes ripple counters work. The RS box is level-sensitive. Flip-flops, counters and registers start at 0 (power-on reset assumption); gate-built latches start at X. The clock is a square wave starting at 0, `clockValue(f, t)`. Conflicting outputs on one net are an error. A non-converging loop, S=R=1 and floating inputs are warnings. The sequential behaviour is tested in `sequential.test.ts`.
   - `run.ts`: `runCircuit` picks the engine. Any `planned` element blocks the run. A circuit with both logic and DC elements (ground doesn't count, see `isMixedCircuit`) runs `simulateMixed` with `engine: "mixed"`.
   - Mixed circuits in the editor:

@@ -89,11 +89,24 @@ export function bridgePoints(circuit: Circuit) {
   return { driven, sensed };
 }
 
+// تقسيم الدارة إلى جزأيها ونقاط الجسر، محفوظ لكل دارة (لا تُعدَّل في مكانها).
+const prepared = new WeakMap<Circuit, { dcCircuit: Circuit; logicCircuit: Circuit } & ReturnType<typeof bridgePoints>>();
+function prepare(circuit: Circuit) {
+  let p = prepared.get(circuit);
+  if (!p) {
+    p = {
+      dcCircuit: { ...circuit, components: circuit.components.filter((c) => engineOf(c) === "dc") },
+      logicCircuit: { ...circuit, components: circuit.components.filter((c) => engineOf(c) === "logic") },
+      ...bridgePoints(circuit),
+    };
+    prepared.set(circuit, p);
+  }
+  return p;
+}
+
 // خطوة واحدة: بدون dt حل دائم (لا مكثفات ولا مؤقتات تتقدم)، ومع dt خطوة زمنية تنتهي عند time.
 export function simulateMixed(circuit: Circuit, state: MixedState = EMPTY_MIXED_STATE, time = 0, dt?: number): MixedResult {
-  const dcCircuit: Circuit = { ...circuit, components: circuit.components.filter((c) => engineOf(c) === "dc") };
-  const logicCircuit: Circuit = { ...circuit, components: circuit.components.filter((c) => engineOf(c) === "logic") };
-  const { driven, sensed } = bridgePoints(circuit);
+  const { dcCircuit, logicCircuit, driven, sensed } = prepare(circuit);
 
   let levels = sensed.map((s) => state.levels?.[pointKey(s.point)] ?? ("X" as LogicValue));
   let logic: LogicOk | null = null;

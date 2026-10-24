@@ -308,7 +308,20 @@ export type Nets = {
   junctions: Point[];
 };
 
+// الدارات لا تُعدَّل في مكانها (كل عملية تُرجع دارة جديدة)، فنحفظ نتيجة كل دارة:
+// المحاكاة مع الزمن تطلبها مئات المرات للدارة نفسها.
+const netsCache = new WeakMap<Circuit, Nets>();
+
 export function computeNets(c: Circuit): Nets {
+  let nets = netsCache.get(c);
+  if (!nets) {
+    nets = buildNets(c);
+    netsCache.set(c, nets);
+  }
+  return nets;
+}
+
+function buildNets(c: Circuit): Nets {
   const parent = new Map<string, string>();
   const find = (k: string): string => {
     let root = k;
