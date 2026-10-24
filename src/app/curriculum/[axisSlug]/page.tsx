@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { ProvisionalNotice } from "@/components/ProvisionalNotice";
 import { lessonCountLabel } from "@/lib/arabic";
 import { templatesForLesson } from "@/lib/circuit/templates";
@@ -19,15 +20,41 @@ export async function generateMetadata(
   return { title: axis ? axis.title : "محور غير موجود" };
 }
 
-export default async function AxisPage(props: PageProps<"/curriculum/[axisSlug]">) {
-  const { axisSlug } = await props.params;
+type Params = PageProps<"/curriculum/[axisSlug]">["params"];
+
+// قراءة params تتم داخل <Suspense> حتى يبقى التنقل بين المحاور فوريًا (Next 16).
+export default function AxisPage(props: PageProps<"/curriculum/[axisSlug]">) {
+  return (
+    <section className="mx-auto w-full max-w-4xl px-4 py-10">
+      <Suspense fallback={<AxisFallback />}>
+        <AxisContent params={props.params} />
+      </Suspense>
+    </section>
+  );
+}
+
+function AxisFallback() {
+  return (
+    <div aria-busy="true" className="animate-pulse">
+      <p className="text-sm text-muted">جارٍ تحميل المحور…</p>
+      <div className="mt-3 h-9 w-1/2 rounded bg-surface" />
+      <div className="mt-8 grid gap-3">
+        <div className="h-20 rounded-lg border border-line bg-white" />
+        <div className="h-20 rounded-lg border border-line bg-white" />
+      </div>
+    </div>
+  );
+}
+
+async function AxisContent({ params }: { params: Params }) {
+  const { axisSlug } = await params;
   const axis = await getAxisBySlug(axisSlug);
   if (!axis) notFound();
 
   const { version } = await getCurriculum();
 
   return (
-    <section className="mx-auto w-full max-w-4xl px-4 py-10">
+    <>
       <nav aria-label="مسار التنقل" className="text-sm text-muted">
         <Link href="/curriculum" className="hover:text-electric">
           المنهج
@@ -100,7 +127,7 @@ export default async function AxisPage(props: PageProps<"/curriculum/[axisSlug]"
           </section>
         ))
       )}
-    </section>
+    </>
   );
 }
 

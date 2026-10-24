@@ -57,7 +57,7 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
 ## Gotchas
 
 - Next.js here is 16.x with Cache Components and Partial Prefetching on. APIs may differ from older versions: see `AGENTS.md` and check `node_modules/next/dist/docs/` before using an unfamiliar API.
-- Dev mode warns that `/curriculum/[axisSlug]/[lessonSlug]` reads `params` outside `<Suspense>` (Next 16 instant-navigation validation). The route is statically generated and works; fixing it means moving the params access into a Suspense-wrapped child (see `node_modules/next/dist/docs/01-app/02-guides/instant-navigation.md`).
+- Next 16 instant-navigation validation flags any `await params` outside `<Suspense>` (the warning shows in the dev server log and the browser console). Dynamic pages therefore stay synchronous and pass `props.params` to an async child wrapped in `<Suspense>` with a small Arabic fallback, as the curriculum axis and lesson pages do. `generateStaticParams` and `generateMetadata` may still await params directly. See `node_modules/next/dist/docs/01-app/02-guides/instant-navigation.md`.
 - The dev server can keep serving a stale CSS chunk after edits to `globals.css`, even across restarts, because of its persistent cache. Stop it, delete `.next/`, and restart.
 - Windows PowerShell 5.1 `Set-Content -Encoding utf8` writes a BOM. A BOM in `package.json` breaks the Turbopack/Tailwind build, and the error persists until `.next/` is deleted.
 

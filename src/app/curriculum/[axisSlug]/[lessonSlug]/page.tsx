@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { BidiText } from "@/components/BidiText";
 import { LessonTabs } from "@/components/LessonTabs";
 import { CircuitPreview } from "@/components/lab/CircuitPreview";
@@ -31,10 +32,31 @@ export async function generateMetadata(
   return { title: ctx ? ctx.lesson.title : "درس غير موجود" };
 }
 
-export default async function LessonPage(
-  props: PageProps<"/curriculum/[axisSlug]/[lessonSlug]">,
-) {
-  const { axisSlug, lessonSlug } = await props.params;
+type Params = PageProps<"/curriculum/[axisSlug]/[lessonSlug]">["params"];
+
+// قراءة params تتم داخل <Suspense> حتى يبقى التنقل بين الدروس فوريًا (Next 16).
+export default function LessonPage(props: PageProps<"/curriculum/[axisSlug]/[lessonSlug]">) {
+  return (
+    <article className="mx-auto w-full max-w-5xl px-4 py-10">
+      <Suspense fallback={<LessonFallback />}>
+        <LessonContent params={props.params} />
+      </Suspense>
+    </article>
+  );
+}
+
+function LessonFallback() {
+  return (
+    <div aria-busy="true" className="animate-pulse">
+      <p className="text-sm text-muted">جارٍ تحميل الدرس…</p>
+      <div className="mt-4 h-9 w-2/3 rounded bg-surface" />
+      <div className="mt-8 h-64 rounded-lg border border-line bg-white" />
+    </div>
+  );
+}
+
+async function LessonContent({ params }: { params: Params }) {
+  const { axisSlug, lessonSlug } = await params;
   const ctx = await getLessonContext(axisSlug, lessonSlug);
   if (!ctx) notFound();
 
@@ -48,7 +70,7 @@ export default async function LessonPage(
   }));
 
   return (
-    <article className="mx-auto w-full max-w-5xl px-4 py-10">
+    <>
       <nav aria-label="مسار التنقل" className="flex flex-wrap gap-x-2 text-sm text-muted">
         <Link href="/curriculum" className="hover:text-electric">
           المنهج
@@ -83,7 +105,7 @@ export default async function LessonPage(
       </div>
 
       <LessonPager ctx={ctx} />
-    </article>
+    </>
   );
 }
 
