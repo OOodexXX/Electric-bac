@@ -42,6 +42,7 @@ import {
   type Sample,
 } from "./LogicTimeline";
 import { getTemplate } from "@/lib/circuit/templates";
+import { progressStore } from "@/lib/progress/store";
 import { Palette } from "./Palette";
 import { TemplateInfo, type LessonLink } from "./TemplateInfo";
 import { TimerInternalsPanel } from "./TimerInternals";
@@ -144,6 +145,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     if (fromLink) {
       dispatch({ type: "replace", circuit: copyOf(fromLink.circuit) });
       template = fromLink.slug;
+      progressStore.record({ kind: "template", id: fromLink.slug });
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage والرابط متاحان في المتصفح فقط
     setActiveTemplate(template && getTemplate(template) ? template : null);
@@ -606,6 +608,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     if (!empty && !window.confirm(`فتح «${template.title}» مكان الدارة الحالية؟ يمكنك الرجوع إلى دارتك بـ Ctrl+Z.`)) return;
     dispatch({ type: "replace", circuit: copyOf(template.circuit) });
     setActiveTemplate(slug);
+    progressStore.record({ kind: "template", id: slug });
     setSelection(null);
     setPlacing(null);
     setRunning(false);

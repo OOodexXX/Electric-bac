@@ -7,6 +7,7 @@ import { LessonTabs } from "@/components/LessonTabs";
 import { CircuitPreview } from "@/components/lab/CircuitPreview";
 import { templateHref, templatesForLesson } from "@/lib/circuit/templates";
 import { ProvisionalNotice } from "@/components/ProvisionalNotice";
+import { RecordLessonVisit } from "@/components/RecordVisit";
 import {
   getCurriculum,
   getLessonContext,
@@ -71,6 +72,7 @@ async function LessonContent({ params }: { params: Params }) {
 
   return (
     <>
+      <RecordLessonVisit lessonId={lesson.id} />
       <nav aria-label="مسار التنقل" className="flex flex-wrap gap-x-2 text-sm text-muted">
         <Link href="/curriculum" className="hover:text-electric">
           المنهج

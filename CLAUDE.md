@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Phase 1, tasks 1–3 are done. Task 1 built the Next.js skeleton: RTL layout, Arabic font, color tokens and main navigation. Task 2 added the curriculum data model, draft data, the `/curriculum` axes page and the `/curriculum/[axisSlug]` pages. Task 3 added the lesson page frame at `/curriculum/[axisSlug]/[lessonSlug]` with the 10 spec tabs. It has no lesson content yet: the owner hasn't prepared lessons, so don't write lesson content unless asked. The lab has the `/lab` circuit editor, a DC simulation engine with a working Run button, the electron-motion / current-direction animation, and logic simulation (inputs, gates, indicators, clock, flip-flops, counter, shift register, timing diagram). Firebase and accounts don't exist yet. The other sections are explicit "not built yet" placeholders.
+Phase 1, tasks 1–3 are done. Task 1 built the Next.js skeleton: RTL layout, Arabic font, color tokens and main navigation. Task 2 added the curriculum data model, draft data, the `/curriculum` axes page and the `/curriculum/[axisSlug]` pages. Task 3 added the lesson page frame at `/curriculum/[axisSlug]/[lessonSlug]` with the 10 spec tabs. It has no lesson content yet: the owner hasn't prepared lessons, so don't write lesson content unless asked. The lab has the `/lab` circuit editor, a DC simulation engine with a working Run button, the electron-motion / current-direction animation, and logic simulation (inputs, gates, indicators, clock, flip-flops, counter, shift register, timing diagram). `/dashboard` is a first-stage student dashboard on progress stored in the browser. Firebase and accounts don't exist yet. The other sections are explicit "not built yet" placeholders.
 
 Reference docs:
 
@@ -15,10 +15,11 @@ Reference docs:
 
 ## Where we left off (update this section at the end of every task)
 
-Last updated 2026-10-24 (after three-phase stage 3: powers, two wattmeters and power-factor correction; the three-phase plan is complete, the owner's stage 1 notes are still pending). Everything below is committed on `main`.
+Last updated 2026-10-24 (after the student dashboard, stage 1: local progress, option (a) approved by the owner). Everything below is committed on `main`.
 
 - **Done:**
   - Site skeleton and navigation.
+  - Student dashboard, stage 1 (`/dashboard`): «تابع تعلمك» (the last lesson or template opened), lessons and lab templates opened per axis, recent activity, and a clear button. Progress lives in this browser only (`localStorage`), and the page says so. It records "opened", never "mastered" (spec §16). «خطة المراجعة», «نقاط تحتاج إلى تحسين» and «تحدي اليوم» wait for the exercise bank and are shown as not built.
   - Curriculum: the official 2026/2027 plan, with axis pages and lesson pages that have 10 tabs and no content yet.
   - Lab: editor with 49 elements, 44 of them simulated (not yet: op-amp, the two proximity sensors, the two motors); DC engine with electron/current animation; capacitor and inductor over time (RC/RL) with voltage/current curves; logic engine with clock, flip-flops, counters, registers and a timing diagram. The time and flow panels are collapsible.
   - NE555 (sessions 5, 6, 14): a behavioral model in the DC engine, tested against the astable and monostable formulas. In the lab it runs in time, its OUT is plotted, and an internals panel is shown. High frequencies are not supported.
@@ -43,7 +44,7 @@ Last updated 2026-10-24 (after three-phase stage 3: powers, two wattmeters and p
 - **Candidate next tasks.** Propose one, then wait for the owner's choice:
   1. The three-phase asynchronous motor (axis 6, sessions 52+): rotating field, slip, powers. Needs an owner-approved model first (e.g. the per-phase equivalent circuit with a slip-dependent resistance).
   2. Speed up mixed circuits so they keep real time (e.g. adaptive dt bounded by the circuit's smallest time constant).
-  3. Phase 1 foundation still missing: Firebase project + accounts, exercise bank with grading, student progress/dashboard, admin panel, full home page. The owner must create the Firebase project; give them step-by-step instructions. The owner wants this done last.
+  3. Phase 1 foundation still missing: Firebase project + accounts (then a Firestore `ProgressStore` for the dashboard), exercise bank with grading (then the review plan, weak points and daily challenge on the dashboard), admin panel, full home page. The owner must create the Firebase project; give them step-by-step instructions. The owner wants this done last.
 - **Dev server:** the owner runs `npm run dev` and tests at http://localhost:3000. Git is installed (`C:\Program Files\Git`). There is no remote and nothing is pushed.
 
 ## Commands
@@ -144,6 +145,11 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
 - **Circuit templates** (owner decision 2026-10-23), in `src/lib/circuit/templates/`. Each template is a `Circuit` built with `buildCircuit` (the same edit operations as the editor, so connectivity is always right), plus a title, summary, explanation paragraphs, «جرّب بنفسك» suggestions, `lessonSlugs` and `status` (all `draft`: the explanations are assistant-written and need teacher review, and the UI says so). `templates.test.ts` checks that every template runs on its engine with no errors, floating inputs or shorted parts, that it round-trips through storage, that its lesson slugs exist, and that the key templates behave as their explanation claims. Keep those tests green when adding templates. Later the templates move to Firestore as JSON.
   - Lab: a «القوالب» tab in the palette, and `/lab?template=<slug>` from lesson pages. Opening a template dispatches an undoable `replace` (Ctrl+Z restores the student's circuit) with a deep copy, and shows `TemplateInfo`. The active template is remembered in `localStorage` (`kahraba.lab.template`). The `?template=` param is stripped only in the persistence effect, because React dev mode runs the mount effect twice.
   - Lesson page: the «المخطط التفاعلي» tab lists the lesson's templates with a static `CircuitPreview` (server-safe) and an «افتح في المختبر» link. Axis pages badge lessons that have a circuit.
+- `src/lib/progress/` — student progress (tested in `progress.test.ts`), pure TypeScript.
+  - `progress.ts`: `LocalProgress` = first/last visit per lesson id and per template slug, plus `recent` (newest first, one entry per item, max 20). `recordActivity` is pure and idempotent apart from the time, so React dev mode's double effects don't matter. `parseProgress` drops broken entries and returns empty progress for broken or foreign data.
+  - `store.ts`: the `ProgressStore` interface (`load`, `record`, `clear`) and `progressStore`, which uses `localStorage` (`kahraba.progress`) and never throws. When accounts exist, a Firestore store (`studentProgress`) implements the same interface.
+  - `summary.ts`: `buildDashboardCatalog` (server side, from `getCurriculum()` and the templates; links passed as functions so the file doesn't import the heavy templates module) and `summarizeProgress` (coverage per axis and overall, resolved recent activity; ids no longer in the catalog are skipped).
+  - Recording: `RecordLessonVisit` (`src/components/RecordVisit.tsx`) in the lesson page, and `CircuitEditor` when a template opens (palette or `?template=`). `StudentDashboard.tsx` is the client part of `/dashboard`.
 - `src/components/BidiText.tsx` wraps Latin/math runs inside Arabic text in `<bdi dir="ltr">` so expressions like «T = 1» don't render reversed. Use it for any Arabic text that embeds formulas or Latin symbols. The splitting is in `src/lib/bidi.ts` (tested). A closing parenthesis whose opening one is in the Arabic part stays outside the formula, so «(حوالي 1.1 s)» renders correctly. Greek letters, √, °, ′, ², ³, ≠ and _ are part of a formula («x = X √2 sin(ωt + φ)», «I_N ≠ 0»). Symbols like ⅓ are not matched, so write 1/3 in template text.
 - Next lab steps: finish the NE555 (editor stage, then templates for lessons 5, 6, 14), then diodes/transistors/AC, then mixed logic + electrical circuits.
 - `ProvisionalNotice` must stay visible while `version.provisional` is true.
