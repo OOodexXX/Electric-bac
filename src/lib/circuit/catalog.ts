@@ -524,6 +524,7 @@ export const CATALOG = {
   }),
   three_phase_source: def({
     label: "منبع ثلاثي الطور",
+    simulation: "dc",
     french: "Source triphasée",
     category: "power",
     prefix: "G",

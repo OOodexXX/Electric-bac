@@ -15,7 +15,7 @@ Reference docs:
 
 ## Where we left off (update this section at the end of every task)
 
-Last updated 2026-10-24 (after AC stage 3: thyristor, triac and optotriac; the AC task is complete). Everything below is committed on `main`.
+Last updated 2026-10-24 (after three-phase stage 1: source and couplings). Everything below is committed on `main`.
 
 - **Done:**
   - Site skeleton and navigation.
@@ -23,23 +23,27 @@ Last updated 2026-10-24 (after AC stage 3: thyristor, triac and optotriac; the A
   - Lab: editor with 48 elements; DC engine with electron/current animation; capacitor and inductor over time (RC/RL) with voltage/current curves; logic engine with clock, flip-flops, counters, registers and a timing diagram. The time and flow panels are collapsible.
   - NE555 (sessions 5, 6, 14): a behavioral model in the DC engine, tested against the astable and monostable formulas. In the lab it runs in time, its OUT is plotted, and an internals panel is shown. High frequencies are not supported.
   - Mixed logic + electrical circuits: the engine bridge (`mixed.ts`, tested) runs in the lab. Logic is 5 V only and logic elements have no supply pins. In the browser, a mixed circuit's simulated time runs at about 80 % of real time (≈ 0.5 ms per step against a 1 ms budget), so values stay correct but the clock looks slower.
-  - 35 circuit templates linked to lessons:
+  - 39 circuit templates linked to lessons:
     - «المؤجلات و NE555»: RC charge/discharge (session 12), NE555 astable (5, 6) and monostable (5, 14), and the counting timer «مؤجلة بالعد» (13, a mixed circuit).
     - «الثنائيات والترانزستورات»: LED + protection resistor, transistor switch (64), Darlington vs NPN (67), MOSFET switch (66), and a power interface logic → NPN → relay → lamp (64, mixed).
     - «التيار المتناوب والتقويم»: half-wave, Graetz bridge, and bridge + filter capacitor (45). They use ideal diodes (threshold 0 V, an owner decision) so results match the lesson formulas.
     - Transformer (same category): principle (40), no-load test and short-circuit test (41), load: voltage drop and efficiency (42).
     - Thyristor and triac (same category): controlled half-wave rectifier (43, 44), mixed bridge (44, 45), triac dimmer (68), optotriac interface to a 230 V lamp (68, mixed). Elements are ideal (VT = 0 V, a tiny IH) so results match the lesson formulas.
-  - AC (sessions 40–45 and 68). Stage 1: the AC source, the oscilloscope (scope panel with Umax/Umin/Umoy/Ueff), DC/AC meter modes (average/RMS over one period), and slow motion (one period per second by default), tested in `ac.test.ts`. Stage 2: the single-phase transformer (Kapp model) and AC power on the wattmeter (P, S, cos φ), tested in `transformer.test.ts`. Stage 3: thyristor, triac, optotriac and the gate-pulse generator (firing angle α), tested in `thyristor.test.ts`. Not supported: three-phase (46–51), class B (65, needs a PNP), motors.
+    - «التيار ثلاثي الأطوار»: simple and line voltages (46), balanced star (48), unbalanced star with or without the neutral (48), balanced delta (49), all on 230 V / 400 V.
+  - AC (sessions 40–45 and 68). Stage 1: the AC source, the oscilloscope (scope panel with Umax/Umin/Umoy/Ueff), DC/AC meter modes (average/RMS over one period), and slow motion (one period per second by default), tested in `ac.test.ts`. Stage 2: the single-phase transformer (Kapp model) and AC power on the wattmeter (P, S, cos φ), tested in `transformer.test.ts`. Stage 3: thyristor, triac, optotriac and the gate-pulse generator (firing angle α), tested in `thyristor.test.ts`. Not supported: class B (65, needs a PNP), motors.
   - Real 404s for unknown curriculum URLs.
   - Diodes, LED, Zener, NPN, Darlington, N-MOSFET and the relay (default threshold 0.7 V; the owner may ask for 0.6 V), tested in `diodes.test.ts` and `transistors.test.ts`. In the lab: LED glow, a state badge on each element, the relay contact drawn closed when energized, the values in the properties panel and an ideal-model note. Op-amps are not done.
+- **In progress: three-phase AC** (sessions 46–51), plan approved by the owner in three stages (templates use 230 V / 400 V, 50 Hz):
+  - Stage 1 (done): the three-phase source and the star / delta templates.
+  - Stage 2 (next): a «تمثيل فرينل» panel that draws the phasors (RMS and phase over the last period, by DFT) of the voltages and currents the student measures, plus a template for session 47. Test the angles: 120° between simple voltages, 30° between V1 and U12.
+  - Stage 3: powers (50): P = √3 U I cos φ, Q, S on an RL star load. The two-wattmeter method (51): P = P1 + P2, Q = √3 (P1 − P2). Power-factor correction with a delta capacitor bank: C = P (tan φ − tan φ′) / (3 U² ω). An RL load stands in for a motor.
 - **Waiting on the owner:**
-  - Review the template explanations (all `draft`, including the NE555, electronics, rectifier, transformer and thyristor/triac templates) and the French terms in `draft-data.ts`.
+  - Review the template explanations (all `draft`, including the NE555, electronics, rectifier, transformer, thyristor/triac and three-phase templates) and the French terms in `draft-data.ts`.
   - Prepare lesson content (don't write lesson text unless asked).
   - Answer the open questions on Bac factory videos in `docs/decisions.md` (GRAFCET highlighting, fault scenarios, who makes the videos).
 - **Candidate next tasks.** Propose one, then wait for the owner's choice:
-  1. Three-phase AC (sessions 46–51).
-  2. Speed up mixed circuits so they keep real time (e.g. adaptive dt bounded by the circuit's smallest time constant).
-  3. Phase 1 foundation still missing: Firebase project + accounts, exercise bank with grading, student progress/dashboard, admin panel, full home page. The owner must create the Firebase project; give them step-by-step instructions. The owner wants this done last.
+  1. Speed up mixed circuits so they keep real time (e.g. adaptive dt bounded by the circuit's smallest time constant).
+  2. Phase 1 foundation still missing: Firebase project + accounts, exercise bank with grading, student progress/dashboard, admin panel, full home page. The owner must create the Firebase project; give them step-by-step instructions. The owner wants this done last.
 - **Dev server:** the owner runs `npm run dev` and tests at http://localhost:3000. Git is installed (`C:\Program Files\Git`). There is no remote and nothing is pushed.
 
 ## Commands
@@ -96,11 +100,11 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
       - The status bar adds `SWITCHING_NOTE` whenever the circuit has one of these elements.
     - Electronics templates use `switchStages` in `templates/index.ts` (a switch K, RB, the transistor at (bx, 10) and a lamp in the collector, with rails at y = 1 and 14). The Darlington saturates at VCE ≈ 0.9 V, so its lamp is a little dimmer, and the explanation says so.
   - AC (tested in `ac.test.ts`):
-    - **Source:** `ac_source` gives u(t) = U√2·sin(2πft), where U is the RMS value and the first terminal is the + reference. Simulated time lives in `DcState.time`; each `simulate` step ends at `time + dt`. Without `transient`, the source is 0 V.
+    - **Source:** `ac_source` gives u(t) = U√2·sin(2πft), where U is the RMS value and the first terminal is the + reference. `three_phase_source` (L1, L2, L3, N) gives three such voltages Lk–N lagging 0°, 120° and 240° (direct order). Voltage sources are «branches» in `simulate` (one per DC or AC source, three per three-phase source), each with an MNA current unknown; `isAc` covers both AC kinds. Simulated time lives in `DcState.time`; each `simulate` step ends at `time + dt`. Without `transient`, the source is 0 V.
     - **Meters and lamp:** with an AC source, each voltmeter/ammeter accumulates over one period of that source (`DcState.meters`) and reads the average («DC …», `ac` prop false) or the RMS value («AC …», `ac` true). Before the first full period it shows the partial value. A lamp's brightness and overload use its average power over the period, so it doesn't flicker or warn at the peaks. Accumulation uses the trapezoid rule (`MeterAccumulator.last`): with end-of-step values only, a waveform cut by a thyristor (a jump from 0 to its peak) loses half a step of energy at each jump, about 1 % of Ueff at T/200.
     - **Oscilloscope:** channels are Y1/Y2 relative to ⏚, ideal and isolated. An unconnected channel is null.
     - **Editor:**
-      - `isDynamic` includes `ac_source` and `oscilloscope`. `maxStep` is ≤ T/200.
+      - `isDynamic` includes the AC sources and `oscilloscope`. `maxStep` is ≤ T/200, or ≤ T/1000 when the circuit has a capacitor or inductor. Backward Euler shifts the phase: cos φ is 0.8 % off at T/200 and 0.15 % off at T/1000. The trapezoidal rule was rejected for general C and L because it rings without damping on a capacitor tied straight across a line.
       - Starting a run with an AC source sets the time scale to 1/f, so one period takes one second. The analog window is 4 periods.
       - `advanceTo` records a `ScopeSample` at every sub-step, not every tick. `OscilloscopePanel` (`Oscilloscope.tsx`) shows 2 periods with an auto V/div and computes Umax/Umin/Umoy/Ueff over the last full period by trapezoid integration. Counting samples would add one edge sample and give a sine a non-zero average.
     - **Templates:** the rectifiers use `IDEAL_DIODE` and `graetzBridge` in `templates/index.ts`.
@@ -115,6 +119,7 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
   - Transformer templates use `transformerBench` (G, W1, A1, V1, TR at (25, 4), then the secondary: open, short or load with A2, W2, V2, K and RL). Every meter is in AC mode, and the wattmeter voltage coils are wired upstream of the current coil.
   - Gate-pulse generator (`gate_driver`, G and K): a Norton source of 5 V through 100 Ω (`GATE_PULSE_VOLTAGE`, `GATE_DRIVER_RESISTANCE`, which gives IG = 25 mA into a 100 Ω gate). It pulses while the phase of the first AC source at the end of the step is within [α, α + width), plus α + 180° when `both`. With no AC source, or without `transient`, it never pulses. Its badge shows «α = …°» and ⚡ during a pulse. Thyristors only fire when forward-biased, so one `both` driver can serve both thyristors of a mixed bridge.
   - Thyristor and triac templates use `IDEAL_THYRISTOR` (VT 0, IH 1e-6). Their tests use `stepTransient`, like the lab; plain `simulate` steps are about 1 % off at T/200.
+  - Three-phase templates use `threePhaseSource` (at (2, 6): L1 (5,3), L2 (5,5), L3 (5,7), N (5,9)), `lineAmmeters` and `starLoad`. Lines are horizontal rails, and loads hang from vertical drops that cross the other rails without connecting (no junction dot), as in the textbook diagrams.
 - Don't run `prettier` on project files: the project has no Prettier config, and it rewrites whole files in a different style.
   - NE555 in the editor: `isDynamic` (capacitor, inductor, timer555) makes a DC circuit run in time, and `advanceTo` steps with `stepTransient`. `AnalogChart` plots each timer's OUT as «U1 OUT». `TimerInternals.tsx` shows the comparators (with the compared voltages, from `TimerInternals.voltages`), RST, Q, OUT and DIS in the right-hand aside while running. When a 555 is present, the status bar appends `TIMER_NOTE` (the ideal assumptions). Chart samples are taken once per 50 ms tick, so fast edges look slanted. A quick push-button click can start and end between two ticks, so `release` keeps the button pressed (`pendingRelease`) until simulated time has advanced past the press (`pressedAt`). Otherwise a short press would never trigger the monostable.
   - NE555 templates (`timerSkeleton` in `templates/index.ts`): the 555 sits at (26, 9), rails are y = 1 / 19, there is 10 nF on CV and a 12 V / 1.2 W lamp on OUT (100 mA, under the 555's 200 mA). Some wires cross without connecting (RST over OUT, the TRIG/THR node over DIS), which the layout can't avoid. `templates.test.ts` checks frequency, tH/tL, the 4–8 V swing, the monostable pulse (1.1 RC) and that holding the button keeps OUT high.

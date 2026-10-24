@@ -492,3 +492,63 @@ describe("thyristor and triac templates (ideal elements)", () => {
     expect(go(c).components[idOf(c, "H")].brightness).toBe(0);
   });
 });
+
+describe("three-phase templates (230 V / 400 V, 50 Hz)", () => {
+  const run = (c: Circuit, periods = 3) => {
+    let state = EMPTY_DC_STATE;
+    let last!: SimulationOk;
+    for (let i = 0; i < periods * 200; i++) {
+      const r = stepTransient(c, state, 0.02 / 200);
+      if (!r.ok) throw new Error(r.errors[0].message);
+      state = r.state;
+      last = r;
+    }
+    return last;
+  };
+  const read = (r: SimulationOk, c: Circuit, label: string) => r.components[idOf(c, label)].reading!.value;
+  // أعداد عقدية صغيرة لحساب المتجهات.
+  type Z = [number, number];
+  const polar = (m: number, deg: number): Z => [m * Math.cos((deg * Math.PI) / 180), m * Math.sin((deg * Math.PI) / 180)];
+  const add = (...zs: Z[]): Z => zs.reduce(([a, b], [c, d]) => [a + c, b + d], [0, 0]);
+  const scale = ([a, b]: Z, k: number): Z => [a * k, b * k];
+  const abs = ([a, b]: Z) => Math.hypot(a, b);
+
+  it("three-phase-voltages: V = 230 V on each phase and U12 = √3 × V", () => {
+    const c = circuitOf("three-phase-voltages");
+    const r = run(c);
+    for (const v of ["V1", "V2", "V3"]) expect(read(r, c, v)).toBeCloseTo(230, 0);
+    expect(read(r, c, "U12")).toBeCloseTo(230 * Math.sqrt(3), 0);
+  });
+
+  it("star-balanced: I = J = V / R and no current in the neutral", () => {
+    const c = circuitOf("star-balanced");
+    const r = run(c);
+    for (const a of ["A1", "A2", "A3"]) expect(read(r, c, a)).toBeCloseTo(2.3, 2);
+    expect(read(r, c, "AN")).toBeLessThan(0.01);
+    expect(read(r, c, "VR1")).toBeCloseTo(230, 0);
+  });
+
+  it("star-unbalanced: the neutral carries |i1 + i2 + i3|; without it the star point moves (Millman)", () => {
+    const c = circuitOf("star-unbalanced");
+    const withNeutral = run(c);
+    const currents = [polar(2.3, 0), polar(1.15, -120), polar(0.575, -240)];
+    expect(read(withNeutral, c, "AN")).toBeCloseTo(abs(add(...currents)), 2);
+    expect(read(withNeutral, c, "VR1")).toBeCloseTo(230, 0);
+
+    const open = setProp(c, idOf(c, "KN"), "closed", false);
+    const y = [1 / 100, 1 / 200, 1 / 400];
+    const v = [polar(230, 0), polar(230, -120), polar(230, -240)];
+    const vO = scale(add(...v.map((vk, k) => scale(vk, y[k]))), 1 / (y[0] + y[1] + y[2]));
+    const withoutNeutral = run(open);
+    expect(read(withoutNeutral, c, "AN")).toBeLessThan(0.01);
+    expect(read(withoutNeutral, c, "VR1")).toBeCloseTo(abs(add(v[0], scale(vO, -1))), 0);
+  });
+
+  it("delta-balanced: J = U / R and I = √3 × J", () => {
+    const c = circuitOf("delta-balanced");
+    const r = run(c);
+    const j = (230 * Math.sqrt(3)) / 300;
+    for (const p of ["J12", "J23", "J31"]) expect(read(r, c, p)).toBeCloseTo(j, 2);
+    for (const a of ["A1", "A2", "A3"]) expect(read(r, c, a)).toBeCloseTo(Math.sqrt(3) * j, 2);
+  });
+});

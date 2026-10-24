@@ -14,13 +14,14 @@ import { buildCircuit, type Builder } from "./build";
 //   عنصر بطرفين: (x-2,y) و (x+2,y) — مولد: + يسارًا و − يمينًا
 //   NE555: TRIG (x-4,y-2) THR (x-4,y) DIS (x-4,y+2) — OUT (x+4,y-2) RST (x+4,y) CV (x+4,y+2) — VCC (x,y-4) GND (x,y+4)
 
-export type TemplateCategory = "sequential-logic" | "timers" | "electronics" | "ac" | "electricity-basics";
+export type TemplateCategory = "sequential-logic" | "timers" | "electronics" | "ac" | "three-phase" | "electricity-basics";
 
 export const TEMPLATE_CATEGORIES: { id: TemplateCategory; label: string }[] = [
   { id: "sequential-logic", label: "المنطق التعاقبي" },
   { id: "timers", label: "المؤجلات و NE555" },
   { id: "electronics", label: "الثنائيات والترانزستورات" },
   { id: "ac", label: "التيار المتناوب والتقويم" },
+  { id: "three-phase", label: "التيار ثلاثي الأطوار" },
   { id: "electricity-basics", label: "أساسيات الكهرباء" },
 ];
 
@@ -28,6 +29,44 @@ export const TEMPLATE_CATEGORIES: { id: TemplateCategory; label: string }[] = [
 // VT = 0 V، وتيار إمساك صغير جدًا حتى يُطفأ عند مرور التيار بالصفر.
 const IDEAL_DIODE = { threshold: 0 };
 const IDEAL_THYRISTOR = { threshold: 0, ih: 1e-6 };
+
+// شبكة ثلاثية الأطوار 230 V / 400 V، 50 Hz. المنبع في (2, 6): L1 (5,3)، L2 (5,5)، L3 (5,7)، N (5,9).
+function threePhaseSource(b: Builder) {
+  b.add("three_phase_source", 2, 6, { label: "G", props: { voltage: 230, frequency: 50 } });
+}
+// أمبيرمترات الخطوط A1 و A2 و A3 (وضع AC) بين x = 7 و x = 11 على كل خط.
+function lineAmmeters(b: Builder) {
+  for (const [k, y] of [[1, 3], [2, 5], [3, 7]]) {
+    b.add("ammeter", 9, y, { label: `A${k}`, props: { ac: true } });
+    b.wire([5, y], [7, y]);
+  }
+}
+// حمولة نجمية: R1 و R2 و R3 عمودية في (20/26/32, 15)، نقطتها المشتركة الخط y = 17، والحيادي عبر
+// الأمبيرمتر AN (والقاطعة KN إن طُلبت). VR1 يقيس توتر العنصر الأول.
+function starLoad(b: Builder, [r1, r2, r3]: number[], neutralSwitch: boolean) {
+  const ac = { ac: true };
+  threePhaseSource(b);
+  lineAmmeters(b);
+  b.add("resistor", 20, 15, { vertical: true, label: "R1", props: { resistance: r1 } });
+  b.add("resistor", 26, 15, { vertical: true, label: "R2", props: { resistance: r2 } });
+  b.add("resistor", 32, 15, { vertical: true, label: "R3", props: { resistance: r3 } });
+  b.add("voltmeter", 17, 15, { vertical: true, label: "VR1", props: ac });
+  b.add("ammeter", 36, 13, { vertical: true, label: "AN", props: ac });
+  if (neutralSwitch) b.add("switch", 34, 17, { label: "KN", props: { closed: true } });
+  b.wire([11, 3], [20, 3]);
+  b.wire([11, 5], [26, 5]);
+  b.wire([11, 7], [32, 7]);
+  b.wire([5, 9], [36, 9]);
+  // نزلات الأطوار (تقطع الخطوط الأخرى دون أن تتصل بها).
+  b.wire([20, 3], [20, 13]);
+  b.wire([26, 5], [26, 13]);
+  b.wire([32, 7], [32, 13]);
+  b.wire([17, 13], [20, 13]);
+  b.wire([17, 17], [32, 17]);
+  if (!neutralSwitch) b.wire([32, 17], [36, 17]);
+  b.wire([36, 17], [36, 15]);
+  b.wire([36, 11], [36, 9]);
+}
 
 // منصة اختبار المحول. الأولي: المولد G (عمودي في (0, 7))، الواطمتر W1 في (6, 2)، الأمبيرمتر A1، الفولطمتر V1،
 // ثم المحول TR في (25, 4): P1 (22,2) P2 (22,6) S1 (28,2) S2 (28,6). الخط العلوي y = 2 والسفلي y = 12.
@@ -995,6 +1034,127 @@ export const TEMPLATES: CircuitTemplate[] = [
       b.wire([17, 2], [26, 2]);
       b.wire([17, 4], [23, 4]);
       b.wire([19, 8], [26, 8], [26, 6]);
+    }),
+  }),
+  T({
+    slug: "three-phase-voltages",
+    title: "التيار ثلاثي الأطوار: التوترات البسيطة والمركبة",
+    category: "three-phase",
+    summary:
+      "شبكة 230 V / 400 V. الفولطمترات V1 و V2 و V3 تقيس التوترات البسيطة (بين كل طور والحيادي)، و U12 توترًا مركبًا (بين طورين). راقب الإزاحة بين الإشارات على الراسم والمنحنيات.",
+    explanation: [
+      "المولد ثلاثي الأطوار ينتج ثلاثة توترات جيبية لها القيمة المنتجة نفسها والتواتر نفسه، متأخرة عن بعضها بثلث دور: 120°، أي T / 3 = 6.67 ms. هذا هو الترتيب المباشر 1، 2، 3.",
+      "التوتر البسيط V: بين طور والحيادي N، هنا V = 230 V.",
+      "التوتر المركب U: بين طورين، هنا U = √3 × V = 400 V تقريبًا. لذلك نكتب الشبكة 230 V / 400 V.",
+      "مجموع التوترات البسيطة الثلاثة معدوم في كل لحظة: v1 + v2 + v3 = 0.",
+    ],
+    tryThis: [
+      "قارن قراءة U12 بـ √3 × V1.",
+      "على الراسم: قِس التأخر بين Y1 (v1) و Y2 (v2). كم تدريجة يمثل 120°؟",
+      "أوقف الزمن مؤقتًا في لحظة ما واجمع القيم اللحظية للتوترات الثلاثة في المنحنيات.",
+    ],
+    lessonSlugs: ["three-phase-production"],
+    circuit: buildCircuit((b) => {
+      threePhaseSource(b);
+      const ac = { ac: true };
+      b.add("voltmeter", 12, 13, { vertical: true, label: "V1", props: ac });
+      b.add("voltmeter", 16, 13, { vertical: true, label: "V2", props: ac });
+      b.add("voltmeter", 20, 13, { vertical: true, label: "V3", props: ac });
+      b.add("voltmeter", 26, 13, { vertical: true, label: "U12", props: ac });
+      // الراسم: Y1 (31,13) على L1، Y2 (31,15) على L2، ⏚ (34,17) على الحيادي.
+      b.add("oscilloscope", 34, 14, { label: "Osc" });
+      b.wire([5, 3], [30, 3]);
+      b.wire([5, 5], [29, 5]);
+      b.wire([5, 7], [20, 7]);
+      b.wire([5, 9], [5, 19], [34, 19]);
+      // نزلات من الخطوط إلى الأجهزة (تقطع الخطوط الأخرى دون أن تتصل بها).
+      b.wire([12, 3], [12, 11]);
+      b.wire([16, 5], [16, 11]);
+      b.wire([20, 7], [20, 11]);
+      b.wire([26, 3], [26, 11]);
+      b.wire([26, 15], [28, 15], [28, 5]);
+      b.wire([12, 15], [12, 19]);
+      b.wire([16, 15], [16, 19]);
+      b.wire([20, 15], [20, 19]);
+      b.wire([30, 3], [30, 13], [31, 13]);
+      b.wire([29, 5], [29, 15], [31, 15]);
+      b.wire([34, 17], [34, 19]);
+    }),
+  }),
+  T({
+    slug: "star-balanced",
+    title: "الإقران النجمي: حمولة متوازنة",
+    category: "three-phase",
+    summary:
+      "ثلاث مقاومات متساوية (100 Ω) مقرونة على النجمة: طرف من كل مقاومة على طور، والأطراف الأخرى في نقطة مشتركة موصولة بالحيادي. قارن تيار الخط بتيار الطور، وانظر إلى تيار الحيادي.",
+    explanation: [
+      "في الإقران النجمي يأخذ كل عنصر (طور الحمولة) التوتر البسيط V = 230 V.",
+      "تيار الخط I (الأمبيرمترات A1 و A2 و A3) هو نفسه تيار الطور J الذي يمر في العنصر: I = J = V / R = 2.3 A.",
+      "تيار الحيادي I_N = i1 + i2 + i3. في الحمولة المتوازنة تتساوى الشدات وتتأخر عن بعضها بـ 120°، فمجموعها معدوم: الحيادي لا يحمل تيارًا.",
+    ],
+    tryThis: [
+      "تحقق من I = J = V / R، ومن أن VR1 يقرأ V = 230 V.",
+      "لماذا يقرأ AN صفرًا تقريبًا؟",
+      "غيّر R1 إلى 50 Ω: ماذا يحدث لتيار الحيادي؟ (انظر أيضًا قالب الحمولة غير المتوازنة.)",
+    ],
+    lessonSlugs: ["star-coupling"],
+    circuit: buildCircuit((b) => starLoad(b, [100, 100, 100], false)),
+  }),
+  T({
+    slug: "star-unbalanced",
+    title: "الإقران النجمي: حمولة غير متوازنة ودور الحيادي",
+    category: "three-phase",
+    summary:
+      "ثلاث مقاومات مختلفة (100 Ω و 200 Ω و 400 Ω) على النجمة. مع الحيادي (KN مغلقة) يأخذ كل عنصر 230 V. افتح KN: تختل التوترات على العناصر.",
+    explanation: [
+      "مع الحيادي يفرض الشبكة على كل عنصر التوتر البسيط V = 230 V مهما كانت قيمته، فيعمل كل عنصر مستقلًا. يحمل الحيادي الفرق: I_N = i1 + i2 + i3 ≠ 0.",
+      "دون الحيادي يجب أن يكون i1 + i2 + i3 = 0، فتنزاح النقطة المشتركة عن الحيادي: يأخذ العنصر الأضعف مقاومة توترًا أقل، والأكبر مقاومة توترًا أكبر، وقد يتجاوز 230 V.",
+      "لذلك لا يُقطع الحيادي أبدًا في شبكة التوزيع، لأن الحمولات المنزلية غير متوازنة.",
+    ],
+    tryThis: [
+      "اقرأ AN ثم افتح KN: ماذا تقرأ VR1 (على R1 = 100 Ω)؟",
+      "مع KN مفتوحة: أي عنصر يأخذ أكبر توتر؟ هل يتجاوز 230 V؟",
+      "اجعل المقاومات الثلاث متساوية ثم افتح KN: لماذا لا يتغير شيء؟",
+    ],
+    lessonSlugs: ["star-coupling"],
+    circuit: buildCircuit((b) => starLoad(b, [100, 200, 400], true)),
+  }),
+  T({
+    slug: "delta-balanced",
+    title: "الإقران المثلثي: تيار الخط وتيار الطور",
+    category: "three-phase",
+    summary:
+      "ثلاث مقاومات (300 Ω) مقرونة على المثلث: كل مقاومة بين طورين. الأمبيرمترات J12 و J23 و J31 تقيس تيارات الأطوار، و A1 و A2 و A3 تيارات الخطوط.",
+    explanation: [
+      "في الإقران المثلثي يأخذ كل عنصر التوتر المركب U = 400 V، ولا يُستعمل الحيادي.",
+      "تيار الطور J = U / R = 400 / 300، أي حوالي 1.33 A.",
+      "تيار الخط هو الفرق الشعاعي بين تيارَي طورين، مثل i1 = j12 − j31. في الحمولة المتوازنة: I = √3 × J، أي حوالي 2.31 A.",
+      "قارن بالإقران النجمي للمقاومات نفسها: في النجمي يأخذ كل عنصر 230 V فقط، فتكون الاستطاعة ثلث استطاعة المثلثي.",
+    ],
+    tryThis: [
+      "تحقق من I = √3 × J بقراءات الأمبيرمترات.",
+      "احسب الاستطاعة الكلية 3 × U × J وقارنها بـ 3 × U² / R.",
+      "اجعل R12 = 150 Ω: هل تبقى تيارات الخطوط متساوية؟",
+    ],
+    lessonSlugs: ["delta-coupling"],
+    circuit: buildCircuit((b) => {
+      threePhaseSource(b);
+      lineAmmeters(b);
+      const ac = { ac: true };
+      b.add("ammeter", 18, 11, { label: "J12", props: ac });
+      b.add("resistor", 22, 11, { label: "R12", props: { resistance: 300 } });
+      b.add("ammeter", 26, 11, { label: "J23", props: ac });
+      b.add("resistor", 30, 11, { label: "R23", props: { resistance: 300 } });
+      b.add("ammeter", 20, 15, { label: "J31", props: ac });
+      b.add("resistor", 28, 15, { label: "R31", props: { resistance: 300 } });
+      b.wire([11, 3], [16, 3]);
+      b.wire([11, 5], [24, 5]);
+      b.wire([11, 7], [32, 7]);
+      // نزلات الأطوار (تقطع الخطوط الأخرى دون أن تتصل بها)، ثم أضلاع المثلث.
+      b.wire([16, 3], [16, 15], [18, 15]);
+      b.wire([24, 5], [24, 11]);
+      b.wire([32, 7], [32, 15], [30, 15]);
+      b.wire([22, 15], [26, 15]);
     }),
   }),
   T({

@@ -54,13 +54,20 @@ type Tool = "select" | "wire";
 // عناصر لها حالة تتغير مع الزمن، فتجري دارتها مع الزمن بدل حل واحد.
 // (راسم الاهتزاز يعرض الإشارة مع الزمن، فيجري الزمن معه حتى في دارة ثابتة.)
 const isDynamic = (kind: ComponentKind) =>
-  kind === "capacitor" || kind === "inductor" || kind === "timer555" || kind === "ac_source" || kind === "oscilloscope";
+  kind === "capacitor" || kind === "inductor" || kind === "timer555" || kind === "ac_source" || kind === "three_phase_source" || kind === "oscilloscope";
 
 // أعلى تواتر لمولد متناوب في الدارة (0 إن لم يوجد).
 const acFrequency = (c: Circuit) =>
-  Math.max(0, ...c.components.filter((x) => x.kind === "ac_source").map((x) => x.props.frequency as number));
-// أطول خطوة زمنية: 1 ms، و 200 خطوة على الأقل في كل دور للمولد المتناوب.
-const maxStep = (c: Circuit) => (acFrequency(c) > 0 ? Math.min(1e-3, 1 / (200 * acFrequency(c))) : 1e-3);
+  Math.max(0, ...c.components.filter((x) => x.kind === "ac_source" || x.kind === "three_phase_source").map((x) => x.props.frequency as number));
+// أطول خطوة زمنية: 1 ms، و 200 خطوة على الأقل في كل دور للمولد المتناوب. مع مكثفة أو وشيعة في المتناوب:
+// 1000 خطوة، لأن طريقة أويلر العكسية تضيف ضياعًا وهميًا يزيح الطور (cos φ يخطئ بـ 0.8 % عند T/200،
+// و 0.15 % عند T/1000). شبه المنحرف أدق لكنه يتذبذب بلا خمود في مكثفة موصولة مباشرة بخط.
+const maxStep = (c: Circuit) => {
+  const f = acFrequency(c);
+  if (f <= 0) return 1e-3;
+  const reactive = c.components.some((x) => x.kind === "capacitor" || x.kind === "inductor");
+  return Math.min(1e-3, 1 / ((reactive ? 1000 : 200) * f));
+};
 // نافذة الراسم والمنحنيات: دوران (أو أربعة) للمولد المتناوب، وإلا 10 s.
 const timeWindowOf = (c: Circuit, periods: number) => (acFrequency(c) > 0 ? periods / acFrequency(c) : 10);
 

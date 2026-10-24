@@ -83,7 +83,7 @@ describe("catalog", () => {
   it("marks exactly the elements the DC engine computes as dc", () => {
     const supported = COMPONENT_KINDS.filter((k) => CATALOG[k].simulation === "dc").sort();
     expect(supported).toEqual(
-      ["ac_source", "ammeter", "capacitor", "darlington", "dc_source", "diode", "gate_driver", "ground", "inductor", "lamp", "led", "nmos", "npn", "optotriac", "oscilloscope", "push_button", "relay", "resistor", "rheostat", "switch", "thyristor", "timer555", "transformer", "triac", "voltmeter", "wattmeter", "zener"].sort(),
+      ["ac_source", "ammeter", "capacitor", "darlington", "dc_source", "diode", "gate_driver", "ground", "inductor", "lamp", "led", "nmos", "npn", "optotriac", "oscilloscope", "push_button", "relay", "resistor", "rheostat", "switch", "thyristor", "three_phase_source", "timer555", "transformer", "triac", "voltmeter", "wattmeter", "zener"].sort(),
     );
   });
 });

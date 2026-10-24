@@ -150,3 +150,33 @@ describe("oscilloscope", () => {
     expect(scope.y2).toBeNull();
   });
 });
+
+describe("three-phase source", () => {
+  // المنبع في (2,6): L1 (5,3)، L2 (5,5)، L3 (5,7)، N (5,9). ثلاث مقاومات من كل طور إلى الحيادي.
+  const c = buildCircuit((b) => {
+    b.add("three_phase_source", 2, 6, { props: { voltage: 230, frequency: F } });
+    b.add("resistor", 12, 15, { vertical: true, label: "R1", props: { resistance: 100 } });
+    b.add("resistor", 16, 15, { vertical: true, label: "R2", props: { resistance: 100 } });
+    b.add("resistor", 20, 15, { vertical: true, label: "R3", props: { resistance: 100 } });
+    b.wire([5, 3], [12, 3], [12, 13]);
+    b.wire([5, 5], [16, 5], [16, 13]);
+    b.wire([5, 7], [20, 7], [20, 13]);
+    b.wire([5, 9], [5, 19], [20, 19]);
+    b.wire([12, 17], [12, 19]);
+    b.wire([16, 17], [16, 19]);
+    b.wire([20, 17], [20, 19]);
+  });
+  const v = (r: SimulationOk, label: string) => r.components[idOf(c, label)].voltage;
+
+  it("gives three voltages 120° apart in the direct order 1, 2, 3, summing to zero at every instant", () => {
+    const { all } = run(c, 1);
+    // بقايا أقل من 1 mV من مقاومة الأسلاك الحسابية.
+    for (const r of all) expect(Math.abs(v(r, "R1") + v(r, "R2") + v(r, "R3"))).toBeLessThan(1e-3);
+    // v1 أعظمي عند T/4، و v2 عند T/4 + T/3، و v3 عند T/4 + 2T/3.
+    const at = (fraction: number) => all[Math.round(fraction * 200) - 1];
+    expect(v(at(1 / 4), "R1")).toBeCloseTo(230 * Math.SQRT2, 2);
+    // T/3 لا يقع على خطوة تمامًا (116.67 خطوة): نقرأ على بعد 0.6° من القمة.
+    expect(v(at(1 / 4 + 1 / 3), "R2")).toBeCloseTo(230 * Math.SQRT2, 1);
+    expect(v(at(1 / 4 + 2 / 3), "R3")).toBeCloseTo(230 * Math.SQRT2, 1);
+  });
+});

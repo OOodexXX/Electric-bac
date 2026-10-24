@@ -159,7 +159,8 @@ describe("NE555 with logic", () => {
     samples.forEach((s, i) => {
       if (i > 0 && s.q !== samples[i - 1].q) expect(samples[i - 1].out < 2 && s.out >= 2).toBe(true);
     });
-  });
+    // 6 ثوانٍ محاكاة بخطوات 1 ms: أطول من المهلة الافتراضية عند تشغيل كل الاختبارات معًا.
+  }, 30_000);
 
   it("a logic input on RST turns the 555 oscillator off and on", () => {
     const c = divider(true);

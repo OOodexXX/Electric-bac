@@ -168,6 +168,9 @@ export type SimulationError = { ok: false; errors: Issue[]; warnings: Issue[] };
 
 export type SimulationResult = SimulationOk | SimulationError;
 
+// مولد متناوب: أحادي الطور أو ثلاثي الأطوار (تواتره يحدد الدور لأجهزة القياس ونبضات القدح).
+const isAc = (c: CircuitComponent) => c.kind === "ac_source" || c.kind === "three_phase_source";
+
 // مرابط NE555 بترتيبها في catalog.ts.
 const TIMER_PINS = getDef("timer555").terminals;
 const pinIndex = (name: string) => TIMER_PINS.findIndex((t) => t.name === name);
@@ -336,16 +339,24 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   const grounds = circuit.components.filter((c) => c.kind === "ground");
   for (const g of grounds.slice(1)) conductive.union(terminals.get(g.id)![0], terminals.get(grounds[0].id)![0]);
 
-  // المولدات: المستمر بتوتر ثابت، والمتناوب بـ u(t) = U √2 sin(2π f t) في نهاية الخطوة.
-  const sources = circuit.components.filter((c) => c.kind === "dc_source" || c.kind === "ac_source");
+  // المولدات: المستمر بتوتر ثابت، والمتناوب بـ u(t) = U √2 sin(2π f t) في نهاية الخطوة. المنبع ثلاثي
+  // الطور ثلاثة مولدات متناوبة بين L1 و L2 و L3 والحيادي N، متأخرة بـ 0° و 120° و 240° (الترتيب المباشر).
+  // كل «فرع» منبع توتر في المعادلات: له تياره المجهول.
+  const sources = circuit.components.filter((c) => c.kind === "dc_source" || isAc(c));
   const time = transient ? (transient.state.time ?? 0) + transient.dt : 0;
-  const sourceVoltage = (s: CircuitComponent) =>
-    s.kind === "ac_source"
-      ? (s.props.voltage as number) * Math.SQRT2 * Math.sin(2 * Math.PI * (s.props.frequency as number) * time)
-      : (s.props.voltage as number);
+  const sine = (s: CircuitComponent, lagDeg: number) =>
+    (s.props.voltage as number) * Math.SQRT2 * Math.sin(2 * Math.PI * (s.props.frequency as number) * time - (lagDeg * Math.PI) / 180);
+  type Branch = { comp: CircuitComponent; plus: number; minus: number; voltage: () => number };
+  const branches: Branch[] = sources.flatMap((s): Branch[] => {
+    const t = terminals.get(s.id)!;
+    if (s.kind === "three_phase_source") {
+      return [0, 1, 2].map((k) => ({ comp: s, plus: t[k], minus: t[3], voltage: () => sine(s, 120 * k) }));
+    }
+    return [{ comp: s, plus: t[0], minus: t[1], voltage: () => (s.kind === "ac_source" ? sine(s, 0) : (s.props.voltage as number)) }];
+  });
   // مولد نبضات القدح: منبع 5 V عبر 100 Ω بين G و K، فعّال من الزاوية α (طور المولد المتناوب الأول،
   // الذي يبدأ بـ 0 عند t = 0) لعرض width، و α + 180° أيضًا إن اخترنا النوبتين. بدون مولد متناوب لا نبضات.
-  const acPhaseSource = sources.find((s) => s.kind === "ac_source" && (s.props.frequency as number) > 0);
+  const acPhaseSource = sources.find((s) => isAc(s) && (s.props.frequency as number) > 0);
   // الطور عند نهاية الخطوة. stepTransient يحدد بالتنصيف لحظة القدح بدقة (انظر stateChanged).
   const pulseActive = (c: CircuitComponent) => {
     if (!transient || !acPhaseSource) return false;
@@ -355,9 +366,8 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
     const inside = (start: number) => ((theta - start) % 360 + 360) % 360 < width;
     return inside(alpha) || (c.props.both === true && inside(alpha + 180));
   };
-  for (const s of sources) {
-    const [plus, minus] = terminals.get(s.id)!;
-    if (conductive.find(plus) === conductive.find(minus)) {
+  for (const { comp: s, plus, minus } of branches) {
+    if (conductive.find(plus) === conductive.find(minus) && !errors.some((e) => e.componentIds.includes(s.id))) {
       errors.push({
         code: "short",
         message: `دارة قصيرة! قطبا المولد ${s.label} موصولان مباشرة بأسلاك أو بقاطعة مغلقة أو بأمبيرمتر، دون أي مستقبل بينهما. نظريًا تصبح الشدة لانهائية، وفي الواقع يتلف المولد أو يحترق السلك.`,
@@ -368,7 +378,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   if (errors.length > 0) return { ok: false, errors, warnings };
 
   for (const c of circuit.components) {
-    if (c.kind === "ground" || c.kind === "dc_source" || c.kind === "ac_source" || c.kind === "switch" || c.kind === "push_button") continue;
+    if (c.kind === "ground" || c.kind === "dc_source" || isAc(c) || c.kind === "switch" || c.kind === "push_button") continue;
     if (conducts(c)) continue;
     const t = terminals.get(c.id)!;
     if (t.length >= 2 && t.every((node) => conductive.find(node) === conductive.find(t[0]))) {
@@ -387,7 +397,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   // ---------- المرجع (0 V) ----------
   let reference = 0;
   if (grounds.length > 0) reference = terminals.get(grounds[0].id)![0];
-  else if (sources.length > 0) reference = terminals.get(sources[0].id)![1];
+  else if (branches.length > 0) reference = branches[0].minus;
 
   // ---------- المؤقتات NE555: مداخل غير موصولة ----------
   const timers = circuit.components.filter((c) => c.kind === "timer555");
@@ -427,13 +437,13 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   // latch: حالة قلاب كل مؤقت، وهي تحدد المخرج والترانزستور المفرّغ.
   const col = (node: number) => (node === reference ? -1 : node < reference ? node : node - 1);
   // المجاهيل: جهود العقد، ثم تيار كل مولد، ثم تيار الثانوي المثالي لكل محول.
-  const size = (n > 0 ? n - 1 : 0) + sources.length + transformers.length;
-  const xfColumn = (c: CircuitComponent) => n - 1 + sources.length + transformers.indexOf(c);
+  const size = (n > 0 ? n - 1 : 0) + branches.length + transformers.length;
+  const xfColumn = (c: CircuitComponent) => n - 1 + branches.length + transformers.indexOf(c);
 
   // نموذج كاب للمحول: ثانوي مثالي u = m × u1، يليه Rs و Xs على التسلسل، وفي الأولي Rf ∥ Xm (الضياعات
   // الحديدية والتمغنط). المحاثتان Ls = Xs / ω و Lm = Xm / ω بطريقة شبه المنحرف (أويلر العكسية تضيف
   // ضياعًا وهميًا في Lm الكبيرة). بدون transient: لا نقل في المستمر (m = 0)، و Lm دارة مفتوحة.
-  const omega = 2 * Math.PI * ((sources.find((s) => s.kind === "ac_source")?.props.frequency as number) || 50);
+  const omega = 2 * Math.PI * ((sources.find(isAc)?.props.frequency as number) || 50);
   const xfBranches = (c: CircuitComponent) => {
     const rs = c.props.rs as number;
     const ls = (c.props.xs as number) / omega;
@@ -480,6 +490,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
     for (const c of circuit.components) {
       const t = terminals.get(c.id)!;
       if (rOf(c) !== null || c.kind === "dc_source" || c.kind === "ac_source" || reactive(c)) islands.union(t[0], t[1]);
+      if (c.kind === "three_phase_source") for (const k of [0, 1, 2]) islands.union(t[k], t[3]);
       if (c.kind === "ground") islands.union(t[0], reference);
       if (c.kind === "gate_driver") islands.union(t[0], t[1]);
       if (c.kind === "timer555") {
@@ -606,8 +617,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
       if (r === null) continue;
       stampConductance(a, b, 1 / r);
     }
-    sources.forEach((s, j) => {
-      const [plus, minus] = terminals.get(s.id)!;
+    branches.forEach(({ plus, minus, voltage }, j) => {
       const k = n - 1 + j;
       // التيار المجهول i يدخل المولد من القطب + ويخرج من القطب −.
       if (col(plus) >= 0) {
@@ -618,7 +628,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
         A[col(minus)][k] -= 1;
         A[k][col(minus)] -= 1;
       }
-      rhs[k] = sourceVoltage(s);
+      rhs[k] = voltage();
     });
 
     return size > 0 ? solveLinear(A, rhs) : [];
@@ -717,7 +727,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   // ---------- النتائج ----------
   const components: Record<string, ComponentResult> = {};
   const state: DcState = { capVoltage: {}, indCurrent: {}, latch: { ...latch }, modes: { ...modes }, time, meters: {}, transformers: {} };
-  if (transformers.length > 0 && !sources.some((s) => s.kind === "ac_source")) {
+  if (transformers.length > 0 && !sources.some(isAc)) {
     warnings.push({
       code: "transformer-dc",
       message: "المحول يعمل بالتيار المتناوب فقط: التدفق المغناطيسي الثابت لا يولد توترًا في الثانوي. غذِّه بمولد متناوب.",
@@ -727,7 +737,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
 
   // في دارة فيها مولد متناوب: أجهزة القياس تعرض القيمة المتوسطة (DC) أو المنتجة (AC) على آخر دور كامل،
   // والمصباح يضيء حسب استطاعته المتوسطة (للمصباح عطالة حرارية: لا يومض مع الإشارة).
-  const acSource = sources.find((s) => s.kind === "ac_source" && (s.props.frequency as number) > 0);
+  const acSource = sources.find((s) => isAc(s) && (s.props.frequency as number) > 0);
   const period = acSource && transient ? 1 / (acSource.props.frequency as number) : null;
   const accumulate = (key: string, value: number) => {
     if (!period) return null;
@@ -758,6 +768,15 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   };
 
   for (const c of circuit.components) {
+    if (c.kind === "three_phase_source") {
+      // تيار كل خط (الخارج من L1 و L2 و L3)، والاستطاعة التي يقدمها المنبع.
+      const t = terminals.get(c.id)!;
+      const first = branches.findIndex((b) => b.comp === c);
+      const lines = [0, 1, 2].map((k) => -x[n - 1 + first + k]);
+      const power = [0, 1, 2].reduce((p, k) => p + (V(t[k]) - V(t[3])) * lines[k], 0);
+      components[c.id] = { current: clean(lines[0]), voltage: cleanVoltage(V(t[0]) - V(t[3])), power: -power };
+      continue;
+    }
     if (c.kind === "gate_driver") {
       const [g, k] = terminals.get(c.id)!;
       const u = V(g) - V(k);
@@ -840,7 +859,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
     const t = terminals.get(c.id)!;
     const voltage = t.length >= 2 ? V(t[0]) - V(t[1]) : 0;
     let current = 0;
-    if (c.kind === "dc_source" || c.kind === "ac_source") current = x[n - 1 + sources.indexOf(c)];
+    if (c.kind === "dc_source" || c.kind === "ac_source") current = x[n - 1 + branches.findIndex((b) => b.comp === c)];
     else if (reactive(c) && c.kind === "capacitor") {
       current = ((c.props.capacitance as number) / transient!.dt) * (voltage - (transient!.state.capVoltage[c.id] ?? 0));
     } else if (reactive(c)) {
