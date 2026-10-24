@@ -15,7 +15,7 @@ Reference docs:
 
 ## Where we left off (update this section at the end of every task)
 
-Last updated 2026-10-24 (after mixed circuits stage 3: the session 13 template; the mixed-circuits task is complete). Everything below is committed on `main`.
+Last updated 2026-10-24 (after diodes/transistors stage 1: diodes in the engine). Everything below is committed on `main`.
 
 - **Done:**
   - Site skeleton and navigation.
@@ -25,12 +25,17 @@ Last updated 2026-10-24 (after mixed circuits stage 3: the session 13 template; 
   - Mixed logic + electrical circuits: the engine bridge (`mixed.ts`, tested) runs in the lab. Logic is 5 V only and logic elements have no supply pins. In the browser, a mixed circuit's simulated time runs at about 80 % of real time (≈ 0.5 ms per step against a 1 ms budget), so values stay correct but the clock looks slower.
   - 19 circuit templates linked to lessons, in a «المؤجلات و NE555» category: RC charge/discharge (session 12), NE555 astable (5, 6) and monostable (5, 14), and the counting timer «مؤجلة بالعد» (13, a mixed circuit).
   - Real 404s for unknown curriculum URLs.
+  - Diodes, LED and Zener in the DC engine (stage 1 of 3, tested in `diodes.test.ts`). They can already be placed in the lab, but the lab doesn't draw LED glow or diode state yet (stage 3).
+- **In progress: diodes and transistors**, plan approved by the owner in three stages (default threshold 0.7 V; the owner may ask for 0.6 V):
+  - Stage 2 (next): transistors NPN (β, VBE 0.7 V, VCEsat 0.2 V; blocked / linear / saturated), Darlington (β1·β2, VBE 1.4 V) and N-MOSFET (Vth, RDSon), plus the relay (coil current closes a contact). Tests cover the saturation condition IB > IC / β and IC = β·IB.
+  - Stage 3: in the lab, draw LED glow, diode and transistor state, IB/IC/VCE and an ideal-model note. Draft templates: LED with a protection resistor, a transistor switch (session 64), Darlington (67), MOSFET (66), and a power interface (logic output → transistor → relay → lamp).
+  - Out of scope: AC (rectifiers, transformer, thyristor, triac, class B), op-amps.
 - **Waiting on the owner:**
   - Review the template explanations (all `draft`, including the three NE555 templates) and the French terms in `draft-data.ts`.
   - Prepare lesson content (don't write lesson text unless asked).
   - Answer the open questions on Bac factory videos in `docs/decisions.md` (GRAFCET highlighting, fault scenarios, who makes the videos).
-- **Candidate next tasks.** Propose one, then wait for the owner's choice:
-  1. Diodes, transistors, AC.
+- **Candidate next tasks** after that. Propose one, then wait for the owner's choice:
+  1. AC sources (unlocks rectifiers, transformer, thyristor, triac, class B: sessions 40–45, 65, 68).
   2. Speed up mixed circuits so they keep real time (e.g. adaptive dt bounded by the circuit's smallest time constant).
   3. Phase 1 foundation still missing: Firebase project + accounts, exercise bank with grading, student progress/dashboard, admin panel, full home page. The owner must create the Firebase project; give them step-by-step instructions. The owner wants this done last.
 - **Dev server:** the owner runs `npm run dev` and tests at http://localhost:3000. Git is installed (`C:\Program Files\Git`). There is no remote and nothing is pushed.
@@ -58,11 +63,19 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
 - `src/lib/circuit/` — the circuit lab model. It is pure TypeScript with no React, and fully unit-tested.
   - `catalog.ts`: every element's terminals in grid units, box in px, props and `simulation: "planned" | "dc" | "logic"` (which engine computes it). Change an element away from `"planned"` only when an engine really computes it, because the UI shows a "not simulated yet" badge otherwise.
   - `model.ts`: the circuit (components on grid points, plus axis-aligned wires between grid points), the pure edit operations and `editorReducer` with undo/redo. Connectivity comes from `computeNets`: points join through wires or by coinciding. Crossing wires do not connect. `normalizeWires` splits wires at T-junctions and at terminals. `routeWire` picks the L route that avoids component bodies, so a wire never silently shorts an element. When a component moves or rotates, its attached wire ends follow it.
-  - `storage.ts`: the circuit is saved in `localStorage` (`kahraba.lab.circuit`) and validated on load.
+  - `storage.ts`: the circuit is saved in `localStorage` (`kahraba.lab.circuit`) and validated on load. Props missing from a saved component (added to the catalog later) get their defaults, so adding a prop never wipes a student's circuit.
   - `units.ts`: SI prefix parse/format (`4.7k` ↔ 4700).
   - `simulate.ts`: the DC engine (MNA). Every grid point is a node. Wires, closed switches, ammeters and the wattmeter current coil are tiny resistances (`CONDUCTOR_RESISTANCE`), so every wire gets a current; the display treats them as ideal (0 V, 0 W). Isolated parts are tied to the reference at a single point (no leakage), so open circuits give exactly 0 A. Shorts across a source are refused. Shorted components and overloaded lamps produce warnings. Elements whose `simulation` isn't `"dc"` are rejected by name. Tests compare against hand calculations and Kirchhoff's current law.
   - Capacitor and inductor: `simulate(circuit, { state, dt })` does one backward-Euler step. The capacitor is a conductance C/dt with a current source; the inductor is dt/L with a current source. `DcState` carries capacitor voltages and inductor currents between steps. Without the second argument, `simulate` is the steady state (capacitor open, inductor a wire). In the editor, a DC circuit with a capacitor or inductor runs in time like logic circuits. `advanceTo` sub-steps at ≤ 1 ms (capped at 400 steps per tick). The display memo re-solves from the stored state with a negligible dt (1e-7), so it doesn't advance time. `AnalogChart` (in `LogicTimeline.tsx`) plots voltmeters/capacitors (V) and ammeters/inductors (A). In templates, rotate an element before connecting it (`reversed: true`): rotating after connecting moves its wires too, so the polarity doesn't change.
   - NE555 (`timer555`, tested in `timer555.test.ts`): a behavioral model of its internals, with no extra MNA unknowns. The internal divider is 5 kΩ VCC–CV plus 10 kΩ CV–GND. The comparators test TRIG < CV/2 and THR > CV. OUT connects through 1 Ω to VCC (Q = 1) or to GND (Q = 0). DIS connects through 1 Ω to GND when Q = 0. RST < 0.7 V resets. Priority is RST > TRIG > THR. Floating TRIG/THR/RST are treated as inactive, with a warning. The flip-flop state lives in `DcState.latch`; it is missing at power-on, which means Q = 0. `simulate` solves, re-evaluates the comparators and re-solves until the flip-flop is stable (8 tries). Without `transient`, an astable never settles, so it warns `timer-unstable`. `stepTransient(circuit, state, dt)` bisects for the instant the flip-flop flips, steps to just before it, then crosses it with a tiny step. The step that flips is solved entirely in the new state, so stepping past the flip would start discharging too early. Pin indices come from the catalog (`PIN`), so don't reorder the 555 terminals without checking `simulate.ts`.
+  - Diodes (`diode`, `led`, `zener`, tested in `diodes.test.ts`) use an ideal piecewise-linear model with modes (`DiodeMode`):
+    - The three modes:
+      - **on:** the threshold voltage (`threshold` prop) plus 1 mΩ (Norton stamp).
+      - **off:** open.
+      - **breakdown (Zener only):** Vz in reverse.
+    - `solveAll` solves, then flips the single most violating diode and repeats. Flipping one at a time avoids cycles. The 555 latch loop calls `solveAll`. Not settling warns `diode-unstable`.
+    - Modes carry over in `DcState.diodes` as the next guess. An "on" diode with zero current (isolated branch) is reported as off.
+    - LED brightness = I / `ratedCurrent`; over 110 % warns `led-overload`. A diode over `maxCurrent` warns `diode-overload`.
   - NE555 in the editor: `isDynamic` (capacitor, inductor, timer555) makes a DC circuit run in time, and `advanceTo` steps with `stepTransient`. `AnalogChart` plots each timer's OUT as «U1 OUT». `TimerInternals.tsx` shows the comparators (with the compared voltages, from `TimerInternals.voltages`), RST, Q, OUT and DIS in the right-hand aside while running. When a 555 is present, the status bar appends `TIMER_NOTE` (the ideal assumptions). Chart samples are taken once per 50 ms tick, so fast edges look slanted. A quick push-button click can start and end between two ticks, so `release` keeps the button pressed (`pendingRelease`) until simulated time has advanced past the press (`pressedAt`). Otherwise a short press would never trigger the monostable.
   - NE555 templates (`timerSkeleton` in `templates/index.ts`): the 555 sits at (26, 9), rails are y = 1 / 19, there is 10 nF on CV and a 12 V / 1.2 W lamp on OUT (100 mA, under the 555's 200 mA). Some wires cross without connecting (RST over OUT, the TRIG/THR node over DIS), which the layout can't avoid. `templates.test.ts` checks frequency, tH/tL, the 4–8 V swing, the monostable pulse (1.1 RC) and that holding the button keeps OUT high.
   - `counting-timer-ne555` (session 13) doesn't use `timerSkeleton`. It has a 555 at 5 V driving `counter4`. An AND gate detects N = 5 (Q0 · Q2) and lights FIN. A reversed NOT gate drives RST, which stops the clock, so N holds at 5. RAZ (the counter's R) restarts. Its tests run 8–14 simulated seconds, so they carry a 30 s timeout.

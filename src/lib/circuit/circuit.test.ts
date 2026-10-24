@@ -83,7 +83,7 @@ describe("catalog", () => {
   it("marks exactly the elements the DC engine computes as dc", () => {
     const supported = COMPONENT_KINDS.filter((k) => CATALOG[k].simulation === "dc").sort();
     expect(supported).toEqual(
-      ["ammeter", "capacitor", "dc_source", "ground", "inductor", "lamp", "push_button", "resistor", "rheostat", "switch", "timer555", "voltmeter", "wattmeter"].sort(),
+      ["ammeter", "capacitor", "dc_source", "diode", "ground", "inductor", "lamp", "led", "push_button", "resistor", "rheostat", "switch", "timer555", "voltmeter", "wattmeter", "zener"].sort(),
     );
   });
 });
@@ -242,10 +242,15 @@ describe("storage", () => {
     ["not json", "{"],
     ["wrong version", JSON.stringify({ ...emptyCircuit(), version: 2 })],
     ["unknown kind", JSON.stringify({ ...emptyCircuit(), components: [{ id: "c1", kind: "flux_capacitor", label: "X", x: 0, y: 0, rotation: 0, props: {} }] })],
-    ["missing prop", JSON.stringify({ ...emptyCircuit(), components: [{ id: "c1", kind: "resistor", label: "R1", x: 0, y: 0, rotation: 0, props: {} }] })],
+    ["bad prop", JSON.stringify({ ...emptyCircuit(), components: [{ id: "c1", kind: "resistor", label: "R1", x: 0, y: 0, rotation: 0, props: { resistance: "1k" } }] })],
     ["bad wire", JSON.stringify({ ...emptyCircuit(), wires: [{ id: "w1", a: { x: 0.5, y: 0 }, b: { x: 1, y: 0 } }] })],
   ])("rejects %s", (_, json) => {
     expect(parseCircuit(json)).toBeNull();
+  });
+
+  it("fills a prop added after the circuit was saved with its default", () => {
+    const json = JSON.stringify({ ...emptyCircuit(), nextId: 2, components: [{ id: "c1", kind: "diode", label: "D1", x: 0, y: 0, rotation: 0, props: {} }] });
+    expect(parseCircuit(json)?.components[0].props).toEqual({ threshold: 0.7, maxCurrent: 1 });
   });
 });
 

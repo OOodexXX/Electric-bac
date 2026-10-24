@@ -340,6 +340,7 @@ export const CATALOG = {
   // الإلكترونيات
   diode: def({
     label: "ثنائي",
+    simulation: "dc",
     french: "Diode",
     category: "electronics",
     prefix: "D",
@@ -348,10 +349,14 @@ export const CATALOG = {
       { name: "K", x: 2, y: 0 },
     ],
     box: twoBox,
-    props: [],
+    props: [
+      { key: "threshold", label: "عتبة التوصيل", type: "number", unit: "V", default: 0.7, min: 0 },
+      { key: "maxCurrent", label: "أقصى شدة", type: "number", unit: "A", default: 1, min: 0 },
+    ],
   }),
   zener: def({
     label: "ثنائي زينر",
+    simulation: "dc",
     french: "Diode Zener",
     category: "electronics",
     prefix: "DZ",
@@ -360,11 +365,15 @@ export const CATALOG = {
       { name: "K", x: 2, y: 0 },
     ],
     box: twoBox,
-    props: [{ key: "zenerVoltage", label: "جهد زينر", type: "number", unit: "V", default: 5.1, min: 0 }],
+    props: [
+      { key: "zenerVoltage", label: "جهد زينر", type: "number", unit: "V", default: 5.1, min: 0 },
+      { key: "threshold", label: "عتبة التوصيل المباشر", type: "number", unit: "V", default: 0.7, min: 0 },
+    ],
     mainProp: "zenerVoltage",
   }),
   led: def({
     label: "ثنائي ضوئي (LED)",
+    simulation: "dc",
     french: "Diode électroluminescente",
     category: "electronics",
     prefix: "LED",
@@ -373,7 +382,10 @@ export const CATALOG = {
       { name: "K", x: 2, y: 0 },
     ],
     box: { x: -40, y: -28, w: 80, h: 44 },
-    props: [],
+    props: [
+      { key: "threshold", label: "عتبة التوصيل", type: "number", unit: "V", default: 2, min: 0 },
+      { key: "ratedCurrent", label: "الشدة الاسمية", type: "number", unit: "A", default: 0.02, min: 0 },
+    ],
   }),
   npn: def({
     label: "ترانزستور NPN",

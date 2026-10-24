@@ -1,4 +1,4 @@
-import { getDef, isComponentKind } from "./catalog";
+import { defaultProps, getDef, isComponentKind } from "./catalog";
 import type { Circuit, CircuitComponent, Point, Wire } from "./model";
 
 // حفظ الدارة في متصفح الطالب. أي بيانات تالفة أو قديمة تُرفض بدل أن تكسر المحرر.
@@ -26,11 +26,22 @@ function isComponent(v: unknown): v is CircuitComponent {
 const isWire = (v: unknown): v is Wire =>
   typeof v === "object" && v !== null && typeof (v as Wire).id === "string" && isPoint((v as Wire).a) && isPoint((v as Wire).b);
 
+// خاصية أضيفت إلى عنصر بعد حفظ الدارة (مثلًا عتبة الثنائي) تأخذ قيمتها الافتراضية،
+// حتى لا تُرفض دارة الطالب القديمة كلها.
+function withDefaults(v: unknown): unknown {
+  if (typeof v !== "object" || v === null) return v;
+  const c = v as CircuitComponent;
+  if (!isComponentKind(c.kind) || typeof c.props !== "object" || c.props === null) return v;
+  return { ...c, props: { ...defaultProps(c.kind), ...c.props } };
+}
+
 export function parseCircuit(json: string): Circuit | null {
   try {
     const data = JSON.parse(json) as Circuit;
     if (data?.version !== 1 || !isInt(data.nextId)) return null;
-    if (!Array.isArray(data.components) || !data.components.every(isComponent)) return null;
+    if (!Array.isArray(data.components)) return null;
+    data.components = data.components.map(withDefaults) as CircuitComponent[];
+    if (!data.components.every(isComponent)) return null;
     if (!Array.isArray(data.wires) || !data.wires.every(isWire)) return null;
     return data;
   } catch {
