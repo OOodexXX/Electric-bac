@@ -442,3 +442,53 @@ describe("transformer templates (Kapp: m = 0.1, Rs = 0.2 Ω, Xs = 0.3 Ω, Rf = 2
     expect(p2 / p1).toBeCloseTo(0.933, 3);
   });
 });
+
+describe("thyristor and triac templates (ideal elements)", () => {
+  const UMAX = 12 * Math.SQRT2;
+  const run = (c: Circuit, periods = 3) => {
+    let state = EMPTY_DC_STATE;
+    let last!: SimulationOk;
+    for (let i = 0; i < periods * 200; i++) {
+      // stepTransient كما في المختبر: يحدد بالتنصيف لحظتي القدح والإطفاء.
+      const r = stepTransient(c, state, 0.02 / 200);
+      if (!r.ok) throw new Error(r.errors[0].message);
+      state = r.state;
+      last = r;
+    }
+    return last;
+  };
+  const read = (r: { components: Record<string, { reading?: { value: number } }> }, c: Circuit, label: string) =>
+    r.components[idOf(c, label)].reading!.value;
+
+  it("thyristor-rectifier: Umoy = Umax (1 + cos 60°) / 2π ≈ 4.05 V", () => {
+    const c = circuitOf("thyristor-rectifier");
+    expect(read(run(c), c, "VD")).toBeCloseTo((UMAX * 1.5) / (2 * Math.PI), 1);
+  });
+
+  it("mixed-bridge-rectifier: Umoy = Umax (1 + cos 60°) / π ≈ 8.1 V", () => {
+    const c = circuitOf("mixed-bridge-rectifier");
+    expect(read(run(c), c, "VD")).toBeCloseTo((UMAX * 1.5) / Math.PI, 1);
+  });
+
+  it("triac-dimmer: α = 90° ⇒ Ueff = 230 / √2 and the lamp takes half its power", () => {
+    const c = circuitOf("triac-dimmer");
+    const r = run(c);
+    expect(read(r, c, "VA")).toBeCloseTo(230 / Math.SQRT2, 0);
+    expect(r.components[idOf(c, "H")].brightness).toBeCloseTo(0.5, 2);
+  });
+
+  it("optotriac-interface: COM = 1 lights the 230 V lamp; COM = 0 keeps it off", () => {
+    const c = circuitOf("optotriac-interface");
+    const go = (circuit: Circuit) => {
+      let state: MixedState = EMPTY_MIXED_STATE;
+      let last!: MixedOk;
+      for (let i = 1; i <= 600; i++) {
+        last = simulateMixed(circuit, state, (i * 0.02) / 200, 0.02 / 200) as MixedOk;
+        state = last.state;
+      }
+      return last;
+    };
+    expect(go(setProp(c, idOf(c, "COM"), "high", true)).components[idOf(c, "H")].brightness).toBeCloseTo(1, 1);
+    expect(go(c).components[idOf(c, "H")].brightness).toBe(0);
+  });
+});

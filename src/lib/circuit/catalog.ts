@@ -57,6 +57,13 @@ const twoBox = { x: -40, y: -16, w: 80, h: 32 };
 // وضع جهاز القياس في دارة فيها تيار متناوب: DC يعرض القيمة المتوسطة، و AC القيمة المنتجة (على دور كامل).
 const meterMode: PropDef = { key: "ac", label: "الوضع", type: "boolean", default: false, on: "AC (القيمة المنتجة)", off: "DC (القيمة المتوسطة)" };
 
+// الثايرستور والترياك: توتر الحالة المارة، وتيار القدح الأدنى في الزناد، وتيار الإمساك.
+const thyristorProps: PropDef[] = [
+  { key: "threshold", label: "التوتر في الحالة المارة VT", type: "number", unit: "V", default: 0.7, min: 0 },
+  { key: "igt", label: "تيار القدح IGT", type: "number", unit: "A", default: 0.01, min: 0 },
+  { key: "ih", label: "تيار الإمساك IH", type: "number", unit: "A", default: 0.001, min: 0 },
+];
+
 const gate2: Terminal[] = [
   { name: "A", x: -3, y: -1 },
   { name: "B", x: -3, y: 1 },
@@ -431,6 +438,7 @@ export const CATALOG = {
   }),
   thyristor: def({
     label: "ثايرستور",
+    simulation: "dc",
     french: "Thyristor",
     category: "electronics",
     prefix: "Th",
@@ -440,7 +448,7 @@ export const CATALOG = {
       { name: "G", x: 1, y: 2 },
     ],
     box: { x: -40, y: -16, w: 80, h: 56 },
-    props: [],
+    props: thyristorProps,
   }),
   opamp: def({
     label: "مضخم عملي",
@@ -470,6 +478,26 @@ export const CATALOG = {
       { key: "frequency", label: "التواتر", type: "number", unit: "Hz", default: 50, min: 0 },
     ],
     mainProp: "voltage",
+  }),
+  // نبضات قدح متزامنة مع المولد المتناوب: نبضة عند الزاوية α من كل دور (و α + 180° إن اخترنا النوبتين).
+  // تُوصل بين الزناد G والمهبط K (أو A1 للترياك).
+  gate_driver: def({
+    label: "مولد نبضات القدح",
+    simulation: "dc",
+    french: "Circuit de commande de gâchette",
+    category: "power",
+    prefix: "CG",
+    terminals: [
+      { name: "G", x: -2, y: 0 },
+      { name: "K", x: 2, y: 0 },
+    ],
+    box: twoBox,
+    props: [
+      { key: "alpha", label: "زاوية القدح α", type: "number", unit: "°", default: 90, min: 0 },
+      { key: "width", label: "عرض النبضة", type: "number", unit: "°", default: 18, min: 0 },
+      { key: "both", label: "النوبات", type: "boolean", default: false, on: "النوبتان (α و α + 180°)", off: "النوبة الموجبة فقط" },
+    ],
+    mainProp: "alpha",
   }),
   transformer: def({
     label: "محول أحادي الطور",
@@ -590,6 +618,7 @@ export const CATALOG = {
   }),
   triac: def({
     label: "ترياك",
+    simulation: "dc",
     french: "Triac",
     category: "electronics",
     prefix: "Tr",
@@ -599,10 +628,11 @@ export const CATALOG = {
       { name: "G", x: -1, y: 2 },
     ],
     box: { x: -40, y: -16, w: 80, h: 56 },
-    props: [],
+    props: thyristorProps,
   }),
   optotriac: def({
     label: "ترياك ضوئي",
+    simulation: "dc",
     french: "Optotriac",
     category: "electronics",
     prefix: "U",
@@ -613,7 +643,12 @@ export const CATALOG = {
       { name: "A2", x: 3, y: 1 },
     ],
     box: { x: -60, y: -36, w: 120, h: 72 },
-    props: [],
+    props: [
+      { key: "ledThreshold", label: "عتبة الثنائي الضوئي", type: "number", unit: "V", default: 1.2, min: 0 },
+      { key: "ift", label: "شدة القدح IFT", type: "number", unit: "A", default: 0.01, min: 0 },
+      { key: "threshold", label: "توتر الترياك المار VT", type: "number", unit: "V", default: 0.7, min: 0 },
+      { key: "ih", label: "تيار الإمساك IH", type: "number", unit: "A", default: 0.001, min: 0 },
+    ],
   }),
   darlington: def({
     label: "تركيب دارلنغتون",

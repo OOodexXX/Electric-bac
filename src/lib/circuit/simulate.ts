@@ -9,6 +9,7 @@ import {
   type RelayInternals,
   type Stamp,
   type SwitchingMode,
+  type ThyristorInternals,
   type TransistorInternals,
 } from "./switching";
 import { formatSI } from "./units";
@@ -36,6 +37,9 @@ export const TIMER_OUTPUT_RESISTANCE = 1; // Ω
 export const TIMER_DISCHARGE_RESISTANCE = 1; // Ω
 // RST يُفعّل (تصفير) تحت هذا التوتر بالنسبة لـ GND.
 export const TIMER_RESET_VOLTAGE = 0.7; // V
+// مولد نبضات القدح: نبضة 5 V بمقاومة داخلية 100 Ω (مع زناد 100 Ω: IG = 25 mA).
+export const GATE_PULSE_VOLTAGE = 5; // V
+export const GATE_DRIVER_RESISTANCE = 100; // Ω
 // مجال التغذية في وثيقة الصانع.
 const TIMER_SUPPLY_RANGE = [4.5, 16] as const; // V
 const ZERO_CURRENT = 1e-9; // A: أقل من 1 nA يُعتبر صفرًا (بقايا التقريب الحسابي).
@@ -88,6 +92,7 @@ export type ComponentResult = {
   transistor?: TransistorInternals;
   mosfet?: MosfetInternals;
   relay?: RelayInternals;
+  thyristor?: ThyristorInternals;
   // لراسم الاهتزاز: توتر كل قناة بالنسبة لمربط الأرضي ⏚ (null إذا كانت القناة غير موصولة).
   scope?: { y1: number | null; y2: number | null };
   // للمحول: التوتران والشدتان (القيم المنتجة في المتناوب) والاستطاعتان الفعالتان. i2 الخارجة من S1.
@@ -100,7 +105,9 @@ export type ComponentResult = {
 export type TransformerState = { is: number; vs: number; im: number; vm: number };
 
 // تراكم قيمة جهاز قياس خلال الدور الجاري، وآخر قيمتين على دور كامل.
-export type MeterAccumulator = { elapsed: number; sum: number; sumSq: number; average?: number; rms?: number };
+// last: القيمة في نهاية الخطوة السابقة، للتكامل بطريقة شبه المنحرف (الإشارة المقطوعة بالثايرستور تقفز
+// من 0 إلى قيمتها العظمى: قيمة نهاية الخطوة وحدها تُضيع نصف خطوة من الطاقة عند كل قفزة).
+export type MeterAccumulator = { elapsed: number; sum: number; sumSq: number; last?: number; average?: number; rms?: number };
 
 export type TimerInternals = {
   // المقارن الأول: TRIG < ⅓ VCC (بدقة: < CV / 2) ⇒ يضبط القلاب (S).
@@ -336,6 +343,18 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
     s.kind === "ac_source"
       ? (s.props.voltage as number) * Math.SQRT2 * Math.sin(2 * Math.PI * (s.props.frequency as number) * time)
       : (s.props.voltage as number);
+  // مولد نبضات القدح: منبع 5 V عبر 100 Ω بين G و K، فعّال من الزاوية α (طور المولد المتناوب الأول،
+  // الذي يبدأ بـ 0 عند t = 0) لعرض width، و α + 180° أيضًا إن اخترنا النوبتين. بدون مولد متناوب لا نبضات.
+  const acPhaseSource = sources.find((s) => s.kind === "ac_source" && (s.props.frequency as number) > 0);
+  // الطور عند نهاية الخطوة. stepTransient يحدد بالتنصيف لحظة القدح بدقة (انظر stateChanged).
+  const pulseActive = (c: CircuitComponent) => {
+    if (!transient || !acPhaseSource) return false;
+    const theta = (((360 * (acPhaseSource.props.frequency as number) * time) % 360) + 360) % 360;
+    const alpha = c.props.alpha as number;
+    const width = c.props.width as number;
+    const inside = (start: number) => ((theta - start) % 360 + 360) % 360 < width;
+    return inside(alpha) || (c.props.both === true && inside(alpha + 180));
+  };
   for (const s of sources) {
     const [plus, minus] = terminals.get(s.id)!;
     if (conductive.find(plus) === conductive.find(minus)) {
@@ -462,6 +481,7 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
       const t = terminals.get(c.id)!;
       if (rOf(c) !== null || c.kind === "dc_source" || c.kind === "ac_source" || reactive(c)) islands.union(t[0], t[1]);
       if (c.kind === "ground") islands.union(t[0], reference);
+      if (c.kind === "gate_driver") islands.union(t[0], t[1]);
       if (c.kind === "timer555") {
         for (const pin of [PIN.cv, PIN.out, PIN.gnd]) islands.union(t[PIN.vcc], t[pin]);
         if (!latch[c.id]) islands.union(t[PIN.dis], t[PIN.gnd]);
@@ -540,6 +560,15 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
       }
       if (SWITCHING[c.kind]) {
         handler(c).stamp(c, terminals.get(c.id)!, modes[c.id], stamp);
+        continue;
+      }
+      if (c.kind === "gate_driver") {
+        const g = 1 / GATE_DRIVER_RESISTANCE;
+        stampConductance(a, b, g);
+        if (pulseActive(c)) {
+          addRhs(a, g * GATE_PULSE_VOLTAGE);
+          addRhs(b, -g * GATE_PULSE_VOLTAGE);
+        }
         continue;
       }
       if (c.kind === "transformer") {
@@ -705,8 +734,10 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
     const dt = transient!.dt;
     const a = { ...(transient!.state.meters?.[key] ?? { elapsed: 0, sum: 0, sumSq: 0 }) };
     a.elapsed += dt;
-    a.sum += value * dt;
-    a.sumSq += value * value * dt;
+    const prev = a.last ?? value;
+    a.sum += ((value + prev) / 2) * dt;
+    a.sumSq += ((value * value + prev * prev) / 2) * dt;
+    a.last = value;
     const running = { average: a.sum / a.elapsed, rms: Math.sqrt(a.sumSq / a.elapsed) };
     if (a.elapsed >= period - dt / 2) {
       a.average = running.average;
@@ -727,6 +758,20 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   };
 
   for (const c of circuit.components) {
+    if (c.kind === "gate_driver") {
+      const [g, k] = terminals.get(c.id)!;
+      const u = V(g) - V(k);
+      const pulse = pulseActive(c);
+      // التيار الخارج من الطرف G نحو الزناد.
+      const current = clean(((pulse ? GATE_PULSE_VOLTAGE : 0) - u) / GATE_DRIVER_RESISTANCE);
+      components[c.id] = {
+        current,
+        voltage: cleanVoltage(u),
+        power: -u * current,
+        reading: { value: pulse ? 1 : 0, unit: "", text: `α = ${c.props.alpha}°${pulse ? " ⚡" : ""}` },
+      };
+      continue;
+    }
     if (c.kind === "oscilloscope") {
       const t = terminals.get(c.id)!;
       const channel = (pin: number) => (floating(c, pin) ? null : cleanVoltage(V(t[pin]) - V(t[2])));
@@ -861,33 +906,42 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   };
 }
 
-const latchChanged = (before: DcState, after: DcState) =>
-  Object.entries(after.latch ?? {}).some(([id, q]) => (before.latch?.[id] ?? false) !== q);
+// تغيّر حالة: قلاب مؤقت، أو حالة عنصر غير خطي (ثنائي، ترانزستور، ثايرستور...) كانت معروفة قبل الخطوة.
+// (الحالة الغائبة قبل الخطوة الأولى ليست حدثًا: هي تخمين أول فقط.)
+const stateChanged = (before: DcState, after: DcState) =>
+  Object.entries(after.latch ?? {}).some(([id, q]) => (before.latch?.[id] ?? false) !== q) ||
+  Object.entries(after.modes ?? {}).some(([id, m]) => before.modes?.[id] !== undefined && before.modes[id] !== m);
 
-// خطوة زمنية بطول dt تحدد لحظة انقلاب قلاب المؤقت بدقة. الخطوة التي ينقلب فيها القلاب تُحل كلها
-// بحالته الجديدة، فلو انقلب في منتصف خطوة طويلة لبدأت المكثفة تفرغ من أولها. لذلك نبحث بالتنصيف
-// عن آخر لحظة قبل الانقلاب (lo)، نتقدم إليها، ثم نكمل: الخطوة التالية تنقلب فورًا بخطوة صغيرة جدًا.
-// maxEvents يحمي من دارة تنقلب بلا توقف.
+// خطوة زمنية بطول dt تحدد لحظة تغيّر الحالة بدقة (انقلاب قلاب المؤقت، قدح ثايرستور، إطفاؤه عند صفر
+// التيار، مرور ثنائي...). الخطوة التي تتغير فيها الحالة تُحل كلها بالحالة الجديدة، فلو تغيرت في منتصف
+// خطوة طويلة لبدأ أثرها من أولها. لذلك نبحث بالتنصيف عن آخر لحظة قبل التغيّر (lo)، نتقدم إليها، ثم
+// نكمل: الخطوة التالية تتغير فورًا بخطوة صغيرة جدًا. maxEvents يحمي من دارة تتغير بلا توقف.
 export function stepTransient(
   circuit: Circuit,
   state: DcState,
   dt: number,
   bridge?: Bridge,
   maxEvents = 32,
+  // يُستدعى لكل خطوة جزئية مقبولة (مثلًا لراسم الاهتزاز: يرى القفزة عند لحظة القدح بدقة).
+  observe?: (r: SimulationOk) => void,
 ): SimulationResult {
   const full = simulate(circuit, { state, dt }, bridge);
-  if (!full.ok || maxEvents <= 0 || !latchChanged(state, full.state)) return full;
+  if (!full.ok || maxEvents <= 0 || !stateChanged(state, full.state)) {
+    if (full.ok) observe?.(full);
+    return full;
+  }
   let lo = 0;
   let hi = dt;
   while (hi - lo > dt * 1e-6) {
     const mid = (lo + hi) / 2;
     const r = simulate(circuit, { state, dt: mid }, bridge);
-    if (r.ok && latchChanged(state, r.state)) hi = mid;
+    if (r.ok && stateChanged(state, r.state)) hi = mid;
     else lo = mid;
   }
   // lo = 0: الانقلاب فوري، فنعبره بالخطوة الصغيرة hi.
   const until = lo > 0 ? lo : hi;
   const first = simulate(circuit, { state, dt: until }, bridge);
+  if (first.ok) observe?.(first);
   if (!first.ok || dt - until <= dt * 1e-6) return first;
-  return stepTransient(circuit, first.state, dt - until, bridge, maxEvents - 1);
+  return stepTransient(circuit, first.state, dt - until, bridge, maxEvents - 1, observe);
 }

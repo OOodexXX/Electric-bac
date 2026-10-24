@@ -407,6 +407,18 @@ export function ComponentSymbol({ kind, props = {} }: { kind: ComponentKind; pro
           <path d="M -8 0 C -6 -10, -2 -10, 0 0 S 6 10, 8 0" />
         </>
       );
+    case "gate_driver":
+      // علبة فيها نبضة مستطيلة، والطرف G يسارًا.
+      return (
+        <>
+          <Leads inner={20} />
+          <rect x={-20} y={-12} width={40} height={24} rx={3} fill="var(--lab-body)" />
+          <polyline points="-14,6 -6,6 -6,-6 0,-6 0,6 14,6" strokeWidth={1.5} />
+          <text x={-30} y={-6} fontSize={9} fill="currentColor" stroke="none" textAnchor="middle">
+            G
+          </text>
+        </>
+      );
     case "transformer":
       return (
         <>

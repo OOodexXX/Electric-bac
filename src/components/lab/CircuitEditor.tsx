@@ -292,10 +292,10 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
       const dt = (target - from) / n;
       let state = dcStart;
       for (let i = 1; i <= n; i++) {
-        const r = stepTransient(c, state, dt);
+        // الراسم يسجل كل خطوة جزئية (حول لحظة القدح أو الإطفاء) حتى تظهر القفزات بدقة.
+        const r = stepTransient(c, state, dt, undefined, 32, hasScope ? (sub) => scope.push(scopeSample(c, sub.state.time ?? from + i * dt, sub.components)) : undefined);
         if (!r.ok) break;
         state = r.state;
-        if (hasScope) scope.push(scopeSample(c, from + i * dt, r.components));
       }
       latest.current = { ...latest.current, dcState: state, simTime: target };
       setDcState(state);
@@ -1064,7 +1064,7 @@ const TIMER_NOTE =
 const TRANSFORMER_NOTE =
   "المحول بنموذج كاب: محول مثالي نسبة تحويله m، تليه في الثانوي Rs و Xs (المقاومة وممانعة التسرب المرجعتان إلى الثانوي)، وفي الأولي Rf ∥ Xm (الضياعات الحديدية والتمغنط). لا إشباع مغناطيسي، وتيار الإقلاع يخمد خلال دور.";
 const SWITCHING_NOTE =
-  "نماذج مثالية: الثنائي المار توتره العتبة (0.7 V، و 2 V للـ LED) والمحصور لا يمر فيه تيار، وثنائي زينر عكسيًا توتره Vz. الترانزستور: محصور، أو خطي (VBE = 0.7 V و IC = β × IB)، أو مشبع (VCE = 0.2 V). MOSFET: قاطعة مغلقة إذا VGS > Vth. المرحل يُغلق تماسه عند 75 % من شدة وشيعته الاسمية ويفتحه تحت 25 %.";
+  "نماذج مثالية: الثنائي المار توتره العتبة (0.7 V، و 2 V للـ LED) والمحصور لا يمر فيه تيار، وثنائي زينر عكسيًا توتره Vz. الترانزستور: محصور، أو خطي (VBE = 0.7 V و IC = β × IB)، أو مشبع (VCE = 0.2 V). MOSFET: قاطعة مغلقة إذا VGS > Vth. المرحل يُغلق تماسه عند 75 % من شدة وشيعته الاسمية ويفتحه تحت 25 %. الثايرستور والترياك: يقدحان بتيار زناد ≥ IGT (والثايرستور يحتاج VAK > 0)، ويبقيان مارّين حتى ينزل التيار إلى الصفر. وصلة الزناد مقاومة 100 Ω، ومولد النبضات منبع 5 V عبر 100 Ω متزامن مع المولد المتناوب.";
 const MIXED_NOTE =
   "دارة مختلطة: البوابات والقلابات مثالية بلا مربطي تغذية، وتتغير القلابات عند الجبهة الصاعدة. المخرج المنطقي منبع 5 V (1) أو 0 V (0). المدخل المنطقي الموصول بالجزء الكهربائي يقرأ التوتر: حتى 0.8 V ⇐ 0، ومن 2 V ⇐ 1، وبينهما «؟». الأرضي مشترك بين الجزأين.";
 const LOGIC_NOTE =

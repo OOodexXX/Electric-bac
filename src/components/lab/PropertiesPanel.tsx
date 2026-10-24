@@ -131,6 +131,23 @@ function Measurements({ kind, result }: { kind: CircuitComponent["kind"]; result
     ];
     hint = m.mode === "on" ? "VGS > Vth: القناة مفتوحة، فيمر التيار بين D و S. البوابة لا تأخذ تيارًا." : "VGS < Vth: لا قناة بين D و S.";
   }
+  if (result.thyristor) {
+    const t = result.thyristor;
+    const optical = kind === "optotriac";
+    rows = [
+      ["الحالة", MODE_LABELS[t.mode]],
+      ["التيار الرئيسي I", formatSI(t.i, "A")],
+      [kind === "thyristor" ? "VAK" : "VA2A1", formatSI(t.u, "V")],
+      [optical ? "شدة الثنائي الضوئي IF" : "تيار الزناد IG", formatSI(t.ig, "A")],
+      [optical ? "شدة القدح IFT" : "تيار القدح IGT", formatSI(t.igt, "A")],
+    ];
+    hint =
+      t.mode === "off"
+        ? kind === "thyristor"
+          ? "محصور: يقدح عندما يكون VAK > 0 ويصل إلى الزناد تيار IG ≥ IGT (نبضة قدح)."
+          : "محصور: يقدح في الاتجاهين عندما يبلغ تيار التحكم عتبة القدح."
+        : "مار: يبقى مارًّا دون تيار تحكم، حتى ينزل تياره الرئيسي إلى الصفر (الإطفاء الطبيعي عند نهاية النوبة).";
+  }
   if (result.transformer) {
     const t = result.transformer;
     rows = [
