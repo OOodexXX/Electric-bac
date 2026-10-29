@@ -25,9 +25,11 @@ describe("findLessonContext", () => {
   });
 
   it("has no previous lesson for the first and no next for the last", () => {
-    const first = findLessonContext(curriculum, "sequential-logic", "memory-electrical");
+    // الدرس التمهيدي يسبق الحصة 1.
+    const first = findLessonContext(curriculum, "sequential-logic", "automated-system-structure");
     const last = findLessonContext(curriculum, "sequential-logic", "timer-ne555");
     expect(first?.previous).toBeUndefined();
+    expect(first?.next?.slug).toBe("memory-electrical");
     expect(last?.next).toBeUndefined();
   });
 

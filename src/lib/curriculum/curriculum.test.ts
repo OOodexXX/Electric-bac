@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRAFT_AXES, DRAFT_LESSONS, DRAFT_VERSION } from "./draft-data";
+import { DRAFT_AXES, DRAFT_LESSONS, DRAFT_VERSION, INTRO_SECTION } from "./draft-data";
 import { buildCurriculum } from "./index";
 import type { Axis, Lesson } from "./types";
 
@@ -44,8 +44,21 @@ describe("draft curriculum data", () => {
 
   it("follows the official 2026/2027 plan: 9 units, sessions 1 to 77 in order", () => {
     expect(DRAFT_AXES).toHaveLength(9);
-    expect(DRAFT_LESSONS.map((l) => l.session)).toEqual(Array.from({ length: 77 }, (_, i) => i + 1));
+    const official = DRAFT_LESSONS.filter((l) => !l.introductory);
+    expect(official.map((l) => l.session)).toEqual(Array.from({ length: 77 }, (_, i) => i + 1));
     expect(DRAFT_LESSONS.every((l) => l.section)).toBe(true);
+  });
+
+  it("keeps introductory lessons out of the official plan: no session, no hours, first in their axis", () => {
+    const intro = DRAFT_LESSONS.filter((l) => l.introductory);
+    expect(intro.length).toBeGreaterThan(0);
+    for (const l of intro) {
+      expect(l.session, l.slug).toBeUndefined();
+      expect(l.hours, l.slug).toBeUndefined();
+      expect(l.section).toBe(INTRO_SECTION);
+      const axisLessons = DRAFT_LESSONS.filter((x) => x.axisId === l.axisId);
+      expect(axisLessons.findIndex((x) => !x.introductory)).toBeGreaterThan(axisLessons.indexOf(l));
+    }
   });
 
   it("matches each unit's official hours with the sum of its sessions", () => {

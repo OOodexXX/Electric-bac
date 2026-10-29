@@ -13,10 +13,14 @@ import {
   getLessonContext,
   LESSON_TABS,
   lessonHref,
+  lessonLabel,
   type Lesson,
   type LessonContext,
   type LessonTabId,
 } from "@/lib/curriculum";
+import { getLessonContent, renderLessonMarkdown, type LessonContent, type LessonSection } from "@/lib/lessons";
+import "katex/dist/katex.min.css";
+import "./lesson-prose.css";
 
 export async function generateStaticParams() {
   const { axes } = await getCurriculum();
@@ -63,11 +67,12 @@ async function LessonContent({ params }: { params: Params }) {
 
   const { version } = await getCurriculum();
   const { axis, lesson } = ctx;
+  const content = getLessonContent(lesson.slug);
 
   const tabs = LESSON_TABS.map((tab) => ({
     id: tab.id,
     label: tab.label,
-    panel: <TabPanel tabId={tab.id} placeholder={tab.placeholder} ctx={ctx} />,
+    panel: <TabPanel tabId={tab.id} placeholder={tab.placeholder} ctx={ctx} section={content?.sections[tab.id]} />,
   }));
 
   return (
@@ -85,8 +90,8 @@ async function LessonContent({ params }: { params: Params }) {
 
       <header className="mt-4">
         <p className="text-sm font-semibold text-electric">
-          {lesson.session ? `الحصة ${lesson.session}` : `الدرس ${lesson.order}`}
-          {lesson.section && <span className="font-normal text-muted"> · {lesson.section}</span>}
+          {lessonLabel(lesson)}
+          {lesson.section && !lesson.introductory && <span className="font-normal text-muted"> · {lesson.section}</span>}
         </p>
         <h1 className="mt-1 text-3xl font-bold text-navy">{lesson.title}</h1>
         {lesson.frenchTerm && (
@@ -98,8 +103,15 @@ async function LessonContent({ params }: { params: Params }) {
         )}
       </header>
 
-      <div className="mt-6">
+      <div className="mt-6 grid gap-3">
         <ProvisionalNotice version={version} />
+        {lesson.introductory && (
+          <p className="rounded-md border border-line bg-surface px-4 py-3 text-sm">
+            <span className="font-semibold">درس تمهيدي:</span> أضافته المنصة لتسهيل البداية، وليس حصة من المخطط الزمني الرسمي
+            2026/2027.
+          </p>
+        )}
+        {content && <ContentNotice content={content} />}
       </div>
 
       <div className="mt-8 rounded-lg border border-line bg-white px-4 sm:px-6">
@@ -111,21 +123,53 @@ async function LessonContent({ params }: { params: Params }) {
   );
 }
 
+// حالة المحتوى ومصدره، فوق التبويبات.
+function ContentNotice({ content }: { content: LessonContent }) {
+  if (content.status === "published") return null;
+  return (
+    <p className="rounded-md border border-warn/40 bg-warn-soft px-4 py-3 text-sm">
+      <span className="font-semibold">{content.status === "review" ? "قيد المراجعة" : "مسودة — تحتاج مراجعة أستاذ"}.</span>{" "}
+      <BidiText text={`المصدر: ${content.source}`} />
+    </p>
+  );
+}
+
+// قسم مكتوب من ملف الدرس. القسم الذي كتبه المساعد يظهر بتنبيه.
+function SectionBody({ section }: { section: LessonSection }) {
+  return (
+    <>
+      {section.assistantDraft && (
+        <p className="mb-4 rounded-md border border-warn/40 bg-warn-soft px-3 py-2 text-sm">
+          كتب المساعد هذا القسم كمسودة، ويحتاج إلى مراجعة أستاذ قبل اعتماده.
+        </p>
+      )}
+      <div className="lesson-prose" dangerouslySetInnerHTML={{ __html: renderLessonMarkdown(section.markdown) }} />
+    </>
+  );
+}
+
 function TabPanel({
   tabId,
   placeholder,
   ctx,
+  section,
 }: {
   tabId: LessonTabId;
   placeholder: string;
   ctx: LessonContext;
+  section?: LessonSection;
 }) {
-  // دارة الدرس من مكتبة القوالب، تُفتح نسخة منها في المختبر.
+  // دارة الدرس من مكتبة القوالب، تُفتح نسخة منها في المختبر. نص القسم (إن وُجد) يسبقها.
   if (tabId === "diagram") {
     const templates = templatesForLesson(ctx.lesson.slug);
     if (templates.length > 0) {
       return (
         <div className="grid gap-4">
+          {section && (
+            <div>
+              <SectionBody section={section} />
+            </div>
+          )}
           {templates.map((t) => (
             <article key={t.slug} className="rounded-lg border border-line bg-surface p-4">
               <CircuitPreview circuit={t.circuit} className="max-h-64 w-full rounded-md bg-white" />
@@ -154,7 +198,9 @@ function TabPanel({
     }
   }
 
-  // هذان التبويبان يعتمدان على بيانات المنهج الموجودة، لا على محتوى الدرس.
+  if (section && tabId !== "related") return <SectionBody section={section} />;
+
+  // دون محتوى مكتوب: هذان التبويبان يعرضان بيانات المنهج الموجودة.
   if (tabId === "glossary" && ctx.lesson.frenchTerm) {
     return (
       <>
@@ -184,7 +230,13 @@ function TabPanel({
             ))}
           </ul>
         )}
-        <EmptyNote text="الروابط مع دروس المحاور الأخرى لم تُحدد بعد." />
+        {section ? (
+          <div className="mt-6">
+            <SectionBody section={section} />
+          </div>
+        ) : (
+          <EmptyNote text="الروابط مع دروس المحاور الأخرى لم تُحدد بعد." />
+        )}
       </>
     );
   }

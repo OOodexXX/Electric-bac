@@ -769,7 +769,7 @@ export const TEMPLATES: CircuitTemplate[] = [
       "اجعل RB = 470 kΩ: هل تكفي شدة الوشيعة لإغلاق التماس؟",
       "صِل المصباح مباشرة بالمدخل COM: ماذا يقول التحذير؟",
     ],
-    lessonSlugs: ["power-amplification-principle"],
+    lessonSlugs: ["power-amplification-principle", "automated-system-structure"],
     circuit: buildCircuit((b) => {
       // الترانزستور في (14, 10): B (12,10)، C (15,8)، E (15,12). المرحل في (18, 5): A1 (15,4)، A2 (15,6)، 13 (21,4)، 14 (21,6).
       b.add("dc_source", 2, 7, { vertical: true, label: "VCC", props: { voltage: 12 } });

@@ -85,6 +85,12 @@ export function isUnknownCurriculumPath(curriculum: Curriculum, pathname: string
   return !findLessonContext(curriculum, axisSlug, lessonSlug);
 }
 
+// «الحصة 12»، أو «درس تمهيدي» لدرس ليس من المخطط الرسمي.
+export function lessonLabel(lesson: Pick<Lesson, "session" | "order" | "introductory">): string {
+  if (lesson.session) return `الحصة ${lesson.session}`;
+  return lesson.introductory ? "درس تمهيدي" : `الدرس ${lesson.order}`;
+}
+
 export function lessonHref(axis: Pick<Axis, "slug">, lesson: Pick<Lesson, "slug">): string {
   return `/curriculum/${axis.slug}/${lesson.slug}`;
 }

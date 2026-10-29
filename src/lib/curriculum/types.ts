@@ -44,6 +44,8 @@ export type Lesson = {
   session?: number;
   hours?: number;
   frenchTerm?: string;
+  // درس تمهيدي أضافه صاحب المنصة: ليس حصة من المخطط الرسمي (لا رقم حصة ولا حجم ساعي).
+  introductory?: boolean;
   status: ContentStatus;
 };
 

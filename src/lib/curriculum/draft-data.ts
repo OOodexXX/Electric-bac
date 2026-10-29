@@ -178,9 +178,28 @@ const OUTLINE: Record<string, SectionRows[]> = {
   ],
 };
 
+// دروس تمهيدية (قرار صاحب المنصة 2026-10-29): تُعرض قبل حصص المحور، وليست من المخطط الرسمي.
+type IntroRow = [slug: string, title: string, french?: string];
+const INTRO: Record<string, IntroRow[]> = {
+  "axis-1": [["automated-system-structure", "بنية النظام الآلي وسلاسل الوظائف", "Système automatisé"]],
+};
+export const INTRO_SECTION = "درس تمهيدي";
+
 export const DRAFT_LESSONS: Lesson[] = Object.entries(OUTLINE).flatMap(([axisId, sections]) => {
   let order = 0;
-  return sections.flatMap(([section, rows]) =>
+  const intro: Lesson[] = (INTRO[axisId] ?? []).map(([slug, title, frenchTerm]) => ({
+    id: `lesson-${slug}`,
+    versionId: v,
+    axisId,
+    slug,
+    order: ++order,
+    title,
+    section: INTRO_SECTION,
+    frenchTerm,
+    introductory: true,
+    status: "draft" as const,
+  }));
+  return intro.concat(sections.flatMap(([section, rows]) =>
     rows.map(([session, slug, title, frenchTerm, hours = 2]) => ({
       id: `lesson-${slug}`,
       versionId: v,
@@ -194,5 +213,5 @@ export const DRAFT_LESSONS: Lesson[] = Object.entries(OUTLINE).flatMap(([axisId,
       frenchTerm,
       status: "draft" as const,
     })),
-  );
+  ));
 });

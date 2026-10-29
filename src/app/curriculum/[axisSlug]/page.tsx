@@ -5,7 +5,8 @@ import { Suspense } from "react";
 import { ProvisionalNotice } from "@/components/ProvisionalNotice";
 import { lessonCountLabel } from "@/lib/arabic";
 import { templatesForLesson } from "@/lib/circuit/templates";
-import { getAxisBySlug, getCurriculum, lessonHref, type Lesson } from "@/lib/curriculum";
+import { getAxisBySlug, getCurriculum, lessonHref, lessonLabel, type Lesson } from "@/lib/curriculum";
+import { getLessonContent } from "@/lib/lessons";
 
 export async function generateStaticParams() {
   const { axes } = await getCurriculum();
@@ -100,7 +101,7 @@ async function AxisContent({ params }: { params: Params }) {
                   >
                     <div>
                       <span className="text-sm text-muted">
-                        {lesson.session ? `الحصة ${lesson.session}` : `الدرس ${lesson.order}`}
+                        {lessonLabel(lesson)}
                         {lesson.hours && ` · ${lesson.hours} سا`}
                       </span>
                       <h4 className="font-semibold">{lesson.title}</h4>
@@ -118,7 +119,7 @@ async function AxisContent({ params }: { params: Params }) {
                           دارة تفاعلية
                         </span>
                       )}
-                      <span className="rounded-full bg-surface px-3 py-1 text-xs text-muted">محتوى الدرس لم يُكتب بعد</span>
+                      <ContentBadge slug={lesson.slug} />
                     </span>
                   </Link>
                 </li>
@@ -129,6 +130,13 @@ async function AxisContent({ params }: { params: Params }) {
       )}
     </>
   );
+}
+
+function ContentBadge({ slug }: { slug: string }) {
+  const content = getLessonContent(slug);
+  if (!content) return <span className="rounded-full bg-surface px-3 py-1 text-xs text-muted">محتوى الدرس لم يُكتب بعد</span>;
+  if (content.status === "published") return <span className="rounded-full bg-ok-soft px-3 py-1 text-xs font-semibold text-ok">الدرس متاح</span>;
+  return <span className="rounded-full bg-warn-soft px-3 py-1 text-xs font-semibold text-ink">مسودة الدرس متاحة</span>;
 }
 
 // يحافظ على ترتيب الأقسام كما تظهر في الدروس المرتبة.
