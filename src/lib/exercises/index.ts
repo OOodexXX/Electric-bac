@@ -1,7 +1,7 @@
 import { EXERCISE_SOURCES } from "@/content/exercises";
 import { parseExerciseFile, type ExerciseFile } from "./parse";
 
-export { LEVELS, type Exercise, type ExerciseFile, type ExerciseLevel } from "./parse";
+export { MAX_STARS, type Exercise, type ExerciseFile, type ExerciseLevel } from "./parse";
 
 // تمارين كل محور، حسب slug المحور. لاحقًا تُقرأ من Firestore وتُدار من لوحة الإدارة؛ يكفي تغيير هذا الملف.
 

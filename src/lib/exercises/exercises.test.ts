@@ -12,23 +12,23 @@ const file = (body: string, meta = "axis: a\nstatus: draft\nsource: اختبار
 const solved = "نص.\n\n<details>\n<summary>الحل</summary>\n\nحل.\n\n</details>";
 
 describe("parseExerciseFile", () => {
-  it("groups exercises by lesson, with level and stable ids", () => {
-    const f = parseExerciseFile(file(`## l-one\n### أول [سهل]\n${solved}\n### ثانٍ [صعب]\n${solved}\n## l-two\n### ثالث [متوسط]\n${solved}`));
+  it("groups exercises by lesson, with star difficulty and stable ids", () => {
+    const f = parseExerciseFile(file(`## l-one\n### أول [★]\n${solved}\n### ثانٍ [★★★]\n${solved}\n## l-two\n### ثالث [★★]\n${solved}`));
     expect(f.axisSlug).toBe("a");
     expect(f.exercises.map((e) => [e.id, e.title, e.level])).toEqual([
-      ["l-one-1", "أول", "سهل"],
-      ["l-one-2", "ثانٍ", "صعب"],
-      ["l-two-1", "ثالث", "متوسط"],
+      ["l-one-1", "أول", 1],
+      ["l-one-2", "ثانٍ", 3],
+      ["l-two-1", "ثالث", 2],
     ]);
   });
 
   it("rejects missing levels, missing solutions, stray text and bad metadata", () => {
-    expect(() => parseExerciseFile(file(`## l\n### بلا مستوى\n${solved}`))).toThrow("مستوى");
-    expect(() => parseExerciseFile(file(`## l\n### ع [سهل جدا]\n${solved}`))).toThrow("مستوى غير معروف");
-    expect(() => parseExerciseFile(file("## l\n### ع [سهل]\nنص بلا حل"))).toThrow("بلا حل");
-    expect(() => parseExerciseFile(file(`### ع [سهل]\n${solved}`))).toThrow("قبل أول قسم");
-    expect(() => parseExerciseFile(file(`نص\n## l\n### ع [سهل]\n${solved}`))).toThrow("خارج التمارين");
-    expect(() => parseExerciseFile(file(`## l\n### ع [سهل]\n${solved}`, "status: draft\nsource: س"))).toThrow("axis");
+    expect(() => parseExerciseFile(file(`## l\n### بلا مستوى\n${solved}`))).toThrow("بالنجوم");
+    expect(() => parseExerciseFile(file(`## l\n### ع [★★★★★]\n${solved}`))).toThrow("صعوبة غير صالحة");
+    expect(() => parseExerciseFile(file("## l\n### ع [★]\nنص بلا حل"))).toThrow("بلا حل");
+    expect(() => parseExerciseFile(file(`### ع [★]\n${solved}`))).toThrow("قبل أول قسم");
+    expect(() => parseExerciseFile(file(`نص\n## l\n### ع [★]\n${solved}`))).toThrow("خارج التمارين");
+    expect(() => parseExerciseFile(file(`## l\n### ع [★]\n${solved}`, "status: draft\nsource: س"))).toThrow("axis");
   });
 });
 

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BidiText } from "@/components/BidiText";
 import { getCurriculum, lessonHref, lessonLabel } from "@/lib/curriculum";
-import { getAxisExercises, type Exercise } from "@/lib/exercises";
+import { getAxisExercises, MAX_STARS, type Exercise } from "@/lib/exercises";
 import { renderLessonMarkdown } from "@/lib/lessons";
 import { getNavItem } from "@/lib/navigation";
 import "katex/dist/katex.min.css";
@@ -24,7 +24,7 @@ export default async function ExercisesPage() {
     <section className="mx-auto w-full max-w-4xl px-4 py-10">
       <h1 className="text-3xl font-bold text-navy">{item.label}</h1>
       <p className="mt-3 text-lg text-muted">
-        حاول حل التمرين وحدك أولًا، ثم افتح «الحل المفصل» لتقارن خطواتك.
+        حاول حل التمرين وحدك أولًا، ثم افتح «الحل المفصل» لتقارن خطواتك. النجوم تدل على الصعوبة: ★ الأسهل و ★★★★ الأصعب.
       </p>
 
       {withExercises.length === 0 && (
@@ -83,11 +83,24 @@ function ExerciseCard({ exercise, number }: { exercise: Exercise; number: number
         <h4 className="text-lg font-bold">
           تمرين {number}: {exercise.title}
         </h4>
-        <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-xs font-semibold text-muted">
-          {exercise.level}
-        </span>
+        <Stars level={exercise.level} />
       </header>
       <div className="lesson-prose" dangerouslySetInnerHTML={{ __html: renderLessonMarkdown(exercise.markdown) }} />
     </article>
+  );
+}
+
+// الصعوبة بالنجوم: من ★ (الأسهل) إلى ★★★★ (الأصعب).
+function Stars({ level }: { level: number }) {
+  return (
+    <span
+      role="img"
+      aria-label={`الصعوبة: ${level} من ${MAX_STARS}`}
+      title={`الصعوبة: ${level} من ${MAX_STARS}`}
+      className="text-lg leading-none tracking-wide"
+    >
+      <span style={{ color: "#f59e0b" }}>{"★".repeat(level)}</span>
+      <span className="text-line">{"★".repeat(MAX_STARS - level)}</span>
+    </span>
   );
 }

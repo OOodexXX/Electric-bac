@@ -1,11 +1,12 @@
 import type { ContentStatus } from "../curriculum/types";
 
 // ملف تمارين محور: ترويسة بين سطرين «---» (axis و status و source)، ثم قسم لكل درس يبدأ بـ
-// «## slug-الدرس»، وفيه تمارين يبدأ كل منها بـ «### العنوان [المستوى]».
+// «## slug-الدرس»، وفيه تمارين يبدأ كل منها بـ «### العنوان [★★]»: عدد النجوم هو الصعوبة،
+// من ★ (الأسهل) إلى ★★★★ (الأصعب).
 // نص التمرين Markdown عادي (نفس صيغة الدروس)، والحل داخل <details> حتى لا يظهر قبل أن يطلبه الطالب.
 
-export const LEVELS = ["سهل", "متوسط", "صعب"] as const;
-export type ExerciseLevel = (typeof LEVELS)[number];
+export const MAX_STARS = 4;
+export type ExerciseLevel = 1 | 2 | 3 | 4;
 
 export type Exercise = { id: string; lessonSlug: string; title: string; level: ExerciseLevel; markdown: string };
 
@@ -60,9 +61,10 @@ export function parseExerciseFile(text: string): ExerciseFile {
       close();
       if (!lessonSlug) throw new Error("تمرين قبل أول قسم «## slug-الدرس».");
       const m = /^(.+?)\s*\[(.+)\]$/.exec(line.slice(4).trim());
-      if (!m) throw new Error(`عنوان التمرين يحتاج إلى مستوى بين قوسين: «${line}»`);
-      const level = m[2].trim() as ExerciseLevel;
-      if (!LEVELS.includes(level)) throw new Error(`مستوى غير معروف: «${m[2]}»`);
+      if (!m) throw new Error(`عنوان التمرين يحتاج إلى صعوبة بالنجوم بين قوسين: «${line}»`);
+      const stars = m[2].trim();
+      if (!/^★{1,4}$/.test(stars)) throw new Error(`صعوبة غير صالحة: «${m[2]}». اكتب من ★ إلى ★★★★.`);
+      const level = stars.length as ExerciseLevel;
       current = { title: m[1].trim(), level, body: [] };
     } else if (current) {
       current.body.push(line);
