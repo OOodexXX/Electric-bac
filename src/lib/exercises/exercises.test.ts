@@ -1,4 +1,7 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { getTemplate } from "../circuit/templates";
 import { EXERCISE_SOURCES } from "@/content/exercises";
 import { DRAFT_AXES, DRAFT_LESSONS } from "../curriculum/draft-data";
 import { renderLessonMarkdown } from "../lessons";
@@ -43,6 +46,19 @@ describe("exercise files", () => {
       for (const e of getAxisExercises(slug)!.exercises) {
         expect(DRAFT_LESSONS.some((l) => l.slug === e.lessonSlug && l.axisId === axis.id), e.id).toBe(true);
         expect(() => renderLessonMarkdown(e.markdown), e.id).not.toThrow();
+      }
+    }
+  });
+
+  it("show only illustrations that exist in public/, and open only lab templates that exist", () => {
+    for (const slug of axesWithExercises()) {
+      for (const e of getAxisExercises(slug)!.exercises) {
+        for (const [, src] of e.markdown.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)) {
+          expect(existsSync(join(process.cwd(), "public", src)), `${e.id}: ${src}`).toBe(true);
+        }
+        for (const [, t] of e.markdown.matchAll(/\(\/lab\?template=([a-z0-9-]+)\)/g)) {
+          expect(getTemplate(t), `${e.id}: ${t}`).toBeDefined();
+        }
       }
     }
   });

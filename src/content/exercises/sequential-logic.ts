@@ -22,6 +22,8 @@ source: كتبها المساعد، وأغلبها مبني على أمثلة «
 <details>
 <summary>الحل المفصل</summary>
 
+![دارة محطة الغسيل بزري إيقاف](/lessons/sequential-logic/carwash-relay.svg)
+
 **1.** يكفي أن يُضغط أحد زري الإيقاف حتى تتوقف المضخة، فيجب أن يكون $\overline{a_1}$ و $\overline{a_2}$ معًا 1 ليعمل المرحل. وأولوية الإيقاف تعني أنهما يضربان كل العبارة:
 
 $$KA = \overline{a_1} \cdot \overline{a_2} \cdot (m + KA)$$
@@ -43,6 +45,8 @@ $$KA = \overline{a_1} \cdot \overline{a_2} \cdot (m + KA)$$
 | 3 | 1 | 1 | ? |
 | 4 | 0 | 1 | ? |
 | 5 | 0 | 0 | ? |
+
+![دارتا التماس الذاتي](/lessons/sequential-logic/relay-self-hold.svg)
 
 <details>
 <summary>الحل المفصل</summary>
@@ -91,6 +95,8 @@ $$KA = \overline{a_1} \cdot \overline{a_2} \cdot (m + KA)$$
 1. أكمل جدول الحقيقة بأعمدة $m$ و $a$ و $Q_n$ و $Q_{n+1}$ (8 أسطر).
 2. ما الأسطر التي تمثل الذاكرة؟
 
+[جرّب ذاكرة بالبوابات في المختبر ←](/lab?template=nor-memory)
+
 <details>
 <summary>الحل المفصل</summary>
 
@@ -123,6 +129,10 @@ $(S, R) = (0, 1)$ ثم $(1, 0)$ ثم $(0, 0)$ ثم $(0, 1)$ ثم $(0, 0)$.
 
 أعطِ $Q$ بعد كل خطوة.
 
+![قلاب RS ببوابتي NOR](/lessons/sequential-logic/rs-latch-nor.svg)
+
+[جرّب الدارة في المختبر ←](/lab?template=rs-latch)
+
 <details>
 <summary>الحل المفصل</summary>
 
@@ -149,6 +159,8 @@ $(\overline{S}, \overline{R}) = (1, 0)$ ثم $(1, 1)$ ثم $(0, 1)$ ثم $(1, 1)
 1. أعطِ $Q$ بعد كل خطوة.
 2. أي حالة للمداخل يجب تجنبها؟
 
+![قلاب RS ببوابتي NAND](/lessons/sequential-logic/rs-latch-nand.svg)
+
 <details>
 <summary>الحل المفصل</summary>
 
@@ -169,6 +181,27 @@ $(\overline{S}, \overline{R}) = (1, 0)$ ثم $(1, 1)$ ثم $(0, 1)$ ثم $(1, 1)
 
 </details>
 
+### مراقبة خزان ماء [متوسط]
+
+(مبني على مثال المضخة في الملخص.) مضخة تملأ خزانًا. حساس المستوى المنخفض $b$ يعطي 1 عندما ينزل الماء تحته، وحساس المستوى العالي $h$ يعطي 1 عندما يصل الماء إليه. نستعمل قلاب RS ببوابتي NOR: $Q = 1$ يشغّل المضخة.
+
+![قلاب RS ببوابتي NOR](/lessons/sequential-logic/rs-latch-nor.svg)
+
+1. أي حساس نربطه بـ $S$ وأيهما بـ $R$؟
+2. الماء بين المستويين ($b = 0$ و $h = 0$): هل المضخة تعمل؟
+3. لماذا لا يصلح هنا مصباح موصول مباشرة بـ $b$ (دارة توافقية)؟
+
+<details>
+<summary>الحل المفصل</summary>
+
+**1.** $b \to S$ (نبدأ الملء عند المستوى المنخفض)، و $h \to R$ (نوقف عند المستوى العالي).
+
+**2.** $S = R = 0$: ذاكرة. المضخة تبقى على حالتها السابقة: تعمل إذا كانت في مرحلة الملء، ومتوقفة إذا كانت في مرحلة التفريغ.
+
+**3.** بدون ذاكرة، تتوقف المضخة بمجرد أن يرتفع الماء فوق $b$، فلا يمتلئ الخزان أبدًا، وتشتغل وتتوقف باستمرار حول المستوى المنخفض.
+
+</details>
+
 ## synchronous-flipflops
 
 ### القلاب JK مع خمس نبضات [متوسط]
@@ -182,8 +215,16 @@ $(\overline{S}, \overline{R}) = (1, 0)$ ثم $(1, 1)$ ثم $(0, 1)$ ثم $(1, 1)
 
 أعطِ $Q$ بعد كل جبهة.
 
+أكمل المخطط الزمني لـ $Q$:
+
+![المخطط الزمني للتمرين: أكمل Q](/lessons/sequential-logic/ex-jk5-timing.svg)
+
+[جرّب الدارة في المختبر ←](/lab?template=jk-flipflop)
+
 <details>
 <summary>الحل المفصل</summary>
+
+![المخطط الزمني مكتملًا](/lessons/sequential-logic/ex-jk5-timing-solution.svg)
 
 نطبّق جدول JK عند كل جبهة: $01$ تصفير، $11$ تبديل، $10$ تعيين، $00$ ذاكرة.
 
@@ -205,6 +246,10 @@ $(\overline{S}, \overline{R}) = (1, 0)$ ثم $(1, 1)$ ثم $(0, 1)$ ثم $(1, 1)
 
 احسب تردد خرج كل قلاب.
 
+![ثلاثة قلابات T على التسلسل](/lessons/sequential-logic/ex-t-chain.svg)
+
+[جرّب الدارة في المختبر ←](/lab?template=t-flipflop-divider)
+
 <details>
 <summary>الحل المفصل</summary>
 
@@ -218,6 +263,25 @@ $(\overline{S}, \overline{R}) = (1, 0)$ ثم $(1, 1)$ ثم $(0, 1)$ ثم $(1, 1)
 
 </details>
 
+### المخطط الزمني للقلاب D [سهل]
+
+(مبني على مثال القلاب D في الملخص.) قلاب D يستجيب للجبهة الصاعدة، حالته الابتدائية $Q = 0$. أكمل المخطط الزمني لـ $Q$:
+
+![المخطط الزمني للتمرين: أكمل Q](/lessons/sequential-logic/ex-d-timing.svg)
+
+[جرّب الدارة في المختبر ←](/lab?template=d-flipflop)
+
+<details>
+<summary>الحل المفصل</summary>
+
+![المخطط الزمني مكتملًا](/lessons/sequential-logic/ex-d-timing-solution.svg)
+
+نقرأ $D$ عند كل جبهة صاعدة فقط: 1، 0، 0، 1، 0. هذه هي قيم $Q$ بعد الجبهات 1 إلى 5، و $Q$ ثابت بين الجبهات.
+
+**خطأ شائع:** تغيير $Q$ لحظة تغيّر $D$. لاحظ أن $D$ صار 1 بين الجبهتين 2 و 3، لكن $Q$ بقي 0 لأن القلاب لا يقرأ $D$ إلا عند الجبهة.
+
+</details>
+
 ## ne555
 
 ### عتبات NE555 [سهل]
@@ -226,6 +290,8 @@ $(\overline{S}, \overline{R}) = (1, 0)$ ثم $(1, 1)$ ثم $(0, 1)$ ثم $(1, 1)
 
 1. احسب العتبتين العليا والسفلى.
 2. بين أي قيمتين يتأرجح جهد المكثّف في التركيب المذبذب؟
+
+![أرجل NE555](/lessons/sequential-logic/ne555-pinout.svg)
 
 <details>
 <summary>الحل المفصل</summary>
@@ -247,6 +313,10 @@ $$V_{haut} = \frac{2}{3} \times 15 = 10\ \text{V} \qquad V_{bas} = \frac{1}{3} \
 1. نربط الرجل 4 بالأرضي.
 2. نقطع السلك الذي يربط الرجل 7 بنقطة التقاء $R_1$ و $R_2$.
 
+![التركيب المذبذب بالدارة NE555](/lessons/sequential-logic/ne555-astable.svg)
+
+[جرّب الدارة في المختبر ←](/lab?template=ne555-astable)
+
 <details>
 <summary>الحل المفصل</summary>
 
@@ -263,6 +333,10 @@ $$V_{haut} = \frac{2}{3} \times 15 = 10\ \text{V} \qquad V_{bas} = \frac{1}{3} \
 مذبذب NE555 فيه $R_1 = 4.7\ \text{k}\Omega$ و $R_2 = 10\ \text{k}\Omega$ و $C = 10\ \mu\text{F}$.
 
 احسب $t_h$ و $t_l$ و $T$ و $f$ و $\alpha$.
+
+![التركيب المذبذب بالدارة NE555](/lessons/sequential-logic/ne555-astable.svg)
+
+[غيّر القيم في المختبر وقارن ←](/lab?template=ne555-astable)
 
 <details>
 <summary>الحل المفصل</summary>
@@ -309,6 +383,29 @@ $$R_1 + R_2 = \frac{t_h}{0.693\,C} = \frac{0.015}{0.693 \times 10^{-6}} \approx 
 
 </details>
 
+### قراءة إشارة ساعة [سهل]
+
+(مبني على مثال إشارة الساعة في الملخص.) الشكل يعطي إشارة ساعة على راسم الاهتزاز.
+
+![إشارة ساعة على شبكة زمنية](/lessons/sequential-logic/ex-clock-signal.svg)
+
+1. اقرأ $t_h$ و $t_l$.
+2. احسب $T$ و $f$ و $\alpha$.
+3. هل الإشارة مربّعة أم مستطيلة؟
+
+<details>
+<summary>الحل المفصل</summary>
+
+**1.** $t_h = 6\ \text{ms}$ (من 0 إلى 6) و $t_l = 4\ \text{ms}$ (من 6 إلى 10).
+
+**2.**
+
+$$T = 6 + 4 = 10\ \text{ms} \qquad f = \frac{1}{0.01} = 100\ \text{Hz} \qquad \alpha = \frac{6}{10} = 60\%$$
+
+**3.** مستطيلة، لأن $\alpha \neq 50\%$.
+
+</details>
+
 ## logic-gate-clock
 
 ### مذبذب CMOS متناظر [سهل]
@@ -316,6 +413,8 @@ $$R_1 + R_2 = \frac{t_h}{0.693\,C} = \frac{0.015}{0.693 \times 10^{-6}} \approx 
 مذبذب CMOS فيه $R_{\text{charge}} = R_{\text{décharge}} = 33\ \text{k}\Omega$ و $C = 470\ \text{nF}$.
 
 احسب $t_h$ و $T$ و $f$ و $\alpha$.
+
+![مذبذب CMOS](/lessons/sequential-logic/cmos-astable.svg)
 
 <details>
 <summary>الحل المفصل</summary>
@@ -350,6 +449,10 @@ $$R = \frac{t_h}{1.099\,C} = \frac{0.5 \times 10^{-3}}{1.099 \times 10^{-8}} \ap
 سجل إزاحة نحو اليمين من أربعة قلابات D، حالته الابتدائية $Q_A Q_B Q_C Q_D = 1111$. ندخل بالتسلسل: 0 ثم 1 ثم 1 ثم 0.
 
 أعطِ حالة السجل بعد كل نبضة.
+
+![سجل إزاحة بأربعة قلابات D](/lessons/sequential-logic/shift-register-d.svg)
+
+[جرّب الدارة في المختبر ←](/lab?template=register-d-flipflops)
 
 <details>
 <summary>الحل المفصل</summary>
@@ -398,6 +501,10 @@ $$R = \frac{t_h}{1.099\,C} = \frac{0.5 \times 10^{-3}}{1.099 \times 10^{-8}} \ap
 
 أعطِ $Q_A Q_B Q_C Q_D$ بعد كل خطوة.
 
+![السجل 74198](/lessons/sequential-logic/register-74198.svg)
+
+[جرّب الدارة في المختبر ←](/lab?template=shift-register)
+
 <details>
 <summary>الحل المفصل</summary>
 
@@ -439,8 +546,12 @@ $$R = \frac{t_h}{1.099\,C} = \frac{0.5 \times 10^{-3}}{1.099 \times 10^{-8}} \ap
 2. ما الحالة التي نكشفها؟ وأي المخارج نربط ببوابة NAND؟
 3. اكتب تسلسل الحالات.
 
+[جرّب العداد بقاعدة 6 في المختبر، ثم عدّله إلى 5 ←](/lab?template=counter-mod6)
+
 <details>
 <summary>الحل المفصل</summary>
+
+![عداد لاتزامني بقاعدة 5](/lessons/sequential-logic/ex-async-mod5.svg)
 
 **1.** $N = 5$: $2^2 = 4 < 5 \leq 2^3 = 8$، إذن 3 قلابات.
 
@@ -460,6 +571,10 @@ $$000 \to 001 \to 010 \to 011 \to 100 \to 000$$
 
 1. هل العداد تصاعدي أم تنازلي؟
 2. إذا بدأ من 000، ما الحالات الثلاث الموالية؟
+
+![عداد لاتزامني بربط Q̄](/lessons/sequential-logic/ex-async-down.svg)
+
+[جرّب العداد اللاتزامني في المختبر ←](/lab?template=ripple-counter-3bit)
 
 <details>
 <summary>الحل المفصل</summary>
@@ -483,8 +598,12 @@ $$000 \to 111 \to 110 \to 101$$
 1. ما الحالة التي نكشفها؟
 2. كيف نربط مداخل $R_0$ و $R_9$؟
 
+[جرّب الدارة في المختبر ←](/lab?template=counter-decade)
+
 <details>
 <summary>الحل المفصل</summary>
+
+![ربط 7490 للعد من 0 إلى 8](/lessons/sequential-logic/ex-7490-mod9.svg)
 
 **1.** الحالة التي تلي 8: $9 = 1001$، أي $Q_D = 1$ و $Q_A = 1$.
 
@@ -501,6 +620,10 @@ $$000 \to 111 \to 110 \to 101$$
 1. ما العدد المعروض؟
 2. ما المقاطع المضيئة؟ وما قيمة مخارج 74LS47 الموافقة لها؟
 
+![سلسلة العد والعرض](/lessons/sequential-logic/counter-display-chain.svg)
+
+![أرقام الشاشة](/lessons/sequential-logic/seven-segment-digits.svg)
+
 <details>
 <summary>الحل المفصل</summary>
 
@@ -515,6 +638,10 @@ $$000 \to 111 \to 110 \to 101$$
 ### مؤجلة RC بعتبة الثلثين [متوسط]
 
 مؤجلة RC: $E = 9\ \text{V}$، العتبة $V_S = 6\ \text{V}$، $R = 47\ \text{k}\Omega$، $C = 220\ \mu\text{F}$. احسب مدة التأجيل.
+
+![شحن المكثّف وبلوغ العتبة](/lessons/sequential-logic/rc-charge.svg)
+
+[جرّب الدارة في المختبر ←](/lab?template=rc-charge-discharge)
 
 <details>
 <summary>الحل المفصل</summary>
@@ -549,6 +676,10 @@ $$C = \frac{t_1}{R \ln 2} = \frac{3}{10^{5} \times 0.693} \approx 43.3\ \mu\text
 1. احسب $N$.
 2. اكتب معادلة الكاشف.
 
+![المخطط الكتلي للمؤجلة بالعد](/lessons/sequential-logic/counter-timer-blocks.svg)
+
+[جرّب الدارة في المختبر ←](/lab?template=counting-timer-ne555)
+
 <details>
 <summary>الحل المفصل</summary>
 
@@ -578,6 +709,10 @@ $$t = N \cdot T = 37 \times 0.25 = 9.25\ \text{s}$$
 ### مدة النبضة [سهل]
 
 مؤجلة NE555 أحادية الاستقرار: $R = 220\ \text{k}\Omega$ و $C = 22\ \mu\text{F}$. احسب مدة النبضة.
+
+![NE555 أحادية الاستقرار](/lessons/sequential-logic/ne555-monostable.svg)
+
+[جرّب الدارة في المختبر ←](/lab?template=ne555-monostable)
 
 <details>
 <summary>الحل المفصل</summary>
