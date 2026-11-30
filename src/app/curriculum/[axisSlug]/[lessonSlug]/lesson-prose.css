@@ -100,3 +100,20 @@
 .lesson-prose details[open] summary {
   margin-bottom: 0.5rem;
 }
+
+/* الرسوم التوضيحية (ملفات SVG في public/lessons): لا تتجاوز عرض الشاشة، وخلفيتها بيضاء. */
+.lesson-prose img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+  background: #fff;
+}
+.lesson-prose p:has(> img) + p > em:only-child {
+  /* تعليق الشكل تحت الرسم مباشرة */
+  display: block;
+  text-align: center;
+  font-size: 0.9rem;
+}

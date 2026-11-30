@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LESSON_SOURCES } from "@/content/lessons";
 import { templatesForLesson } from "../circuit/templates";
@@ -70,9 +72,20 @@ describe("lesson content files", () => {
     const curriculum = await getCurriculum();
     for (const slug of slugs) {
       for (const section of Object.values(getLessonContent(slug)!.sections)) {
-        for (const [, href] of section.markdown.matchAll(/\]\((\/[^)\s]+)\)/g)) {
+        for (const [, href] of section.markdown.matchAll(/(?<!!)\[[^\]]*\]\((\/[^)\s]+)\)/g)) {
           expect(href.startsWith("/curriculum/"), `${slug}: ${href}`).toBe(true);
           expect(isUnknownCurriculumPath(curriculum, href), `${slug}: ${href}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("show only illustrations that exist in public/", () => {
+    for (const slug of slugs) {
+      for (const section of Object.values(getLessonContent(slug)!.sections)) {
+        for (const [, src] of section.markdown.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)) {
+          expect(src.startsWith("/lessons/"), `${slug}: ${src}`).toBe(true);
+          expect(existsSync(join(process.cwd(), "public", src)), `${slug}: ${src}`).toBe(true);
         }
       }
     }
