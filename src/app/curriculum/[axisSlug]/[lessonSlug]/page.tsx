@@ -18,6 +18,7 @@ import {
   type LessonContext,
   type LessonTabId,
 } from "@/lib/curriculum";
+import { getAxisExercises } from "@/lib/exercises";
 import { getLessonContent, renderLessonMarkdown, type LessonContent, type LessonSection } from "@/lib/lessons";
 import "katex/dist/katex.min.css";
 import "./lesson-prose.css";
@@ -68,6 +69,7 @@ async function LessonContent({ params }: { params: Params }) {
   const { version } = await getCurriculum();
   const { axis, lesson } = ctx;
   const content = getLessonContent(lesson.slug);
+  const exerciseCount = getAxisExercises(axis.slug)?.exercises.filter((e) => e.lessonSlug === lesson.slug).length ?? 0;
 
   const tabs = LESSON_TABS.map((tab) => ({
     id: tab.id,
@@ -117,6 +119,16 @@ async function LessonContent({ params }: { params: Params }) {
       <div className="mt-8 rounded-lg border border-line bg-white px-4 sm:px-6">
         <LessonTabs tabs={tabs} />
       </div>
+
+      {exerciseCount > 0 && (
+        <Link
+          href={`/exercises#${lesson.slug}`}
+          className="mt-4 flex items-center justify-between rounded-lg border border-line bg-surface p-4 hover:border-electric"
+        >
+          <span className="font-semibold">تمارين هذا الدرس ({exerciseCount})</span>
+          <span className="text-electric">حلّ التمارين ←</span>
+        </Link>
+      )}
 
       <LessonPager ctx={ctx} />
     </>
