@@ -120,7 +120,14 @@ function nextLabel(c: Circuit, prefix: string): string {
   return `${prefix}${used.length ? Math.max(...used) + 1 : 1}`;
 }
 
-export function addComponent(c: Circuit, kind: ComponentKind, at: Point, rotation: Rotation = 0): Circuit {
+// props: قيم تُنسخ فوق القيم الافتراضية (لصق عنصر منسوخ بقيمه).
+export function addComponent(
+  c: Circuit,
+  kind: ComponentKind,
+  at: Point,
+  rotation: Rotation = 0,
+  props?: Record<string, PropValue>,
+): Circuit {
   const [id, next] = takeId(c, "c");
   const component: CircuitComponent = {
     id,
@@ -129,7 +136,7 @@ export function addComponent(c: Circuit, kind: ComponentKind, at: Point, rotatio
     x: at.x,
     y: at.y,
     rotation,
-    props: defaultProps(kind),
+    props: { ...defaultProps(kind), ...props },
   };
   return absorbWiresUnder(normalizeWires({ ...next, components: [...next.components, component] }), id);
 }
@@ -358,7 +365,7 @@ function buildNets(c: Circuit): Nets {
 // ---------- السجل (تراجع / إعادة) ----------
 
 export type EditorAction =
-  | { type: "add"; kind: ComponentKind; at: Point; rotation?: Rotation }
+  | { type: "add"; kind: ComponentKind; at: Point; rotation?: Rotation; props?: Record<string, PropValue> }
   | { type: "move"; id: string; to: Point; rotation?: Rotation }
   | { type: "rotate"; id: string }
   | { type: "wire"; from: Point; to: Point }
@@ -381,7 +388,7 @@ export function initHistory(circuit: Circuit = emptyCircuit()): History {
 function apply(c: Circuit, action: EditorAction): Circuit {
   switch (action.type) {
     case "add":
-      return addComponent(c, action.kind, action.at, action.rotation);
+      return addComponent(c, action.kind, action.at, action.rotation, action.props);
     case "move":
       return moveComponent(c, action.id, action.to, action.rotation);
     case "rotate":

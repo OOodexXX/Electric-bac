@@ -113,6 +113,21 @@ describe("geometry", () => {
 });
 
 describe("editing", () => {
+  it("pastes a copied component with its values in one undoable step", () => {
+    let h = initHistory();
+    h = editorReducer(h, { type: "add", kind: "resistor", at: { x: 0, y: 0 } });
+    h = editorReducer(h, { type: "setProp", id: "c1", key: "resistance", value: 4700 });
+    const source = h.present.components[0];
+    h = editorReducer(h, { type: "add", kind: source.kind, at: { x: 0, y: 4 }, rotation: 1, props: { ...source.props } });
+    const pasted = h.present.components[1];
+    expect(pasted.props.resistance).toBe(4700);
+    expect(pasted.rotation).toBe(1);
+    expect(pasted.label).not.toBe(source.label);
+    expect(pasted.id).not.toBe(source.id);
+    h = editorReducer(h, { type: "undo" });
+    expect(h.present.components).toHaveLength(1);
+  });
+
   it("numbers labels per prefix", () => {
     let c = emptyCircuit();
     c = addComponent(c, "resistor", { x: 0, y: 0 });

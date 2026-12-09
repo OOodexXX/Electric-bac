@@ -6,6 +6,7 @@ import { splitBidi } from "../bidi";
 // - المعادلات: $…$ داخل السطر و $$…$$ في سطر مستقل، بـ KaTeX، داخل عنصر dir="ltr".
 // - التعابير اللاتينية داخل النص العربي (مثل «حساس S1» أو «12 V») تُعزل في <bdi dir="ltr">
 //   كما في BidiText، حتى لا ينقلب ترتيبها.
+// - كتل الشيفرة (إزاحة 4 مسافات) تُعرض في <pre dir="ltr">.
 // - الجداول تُلف بعنصر قابل للتمرير أفقيًا، حتى لا تتجاوز عرض الهاتف.
 // المحتوى موثوق (ملفات المشروع). عند نقله إلى Firestore وتحريره من لوحة الإدارة يجب تنقية HTML.
 
@@ -55,6 +56,11 @@ marked.use({
     },
     codespan({ text }: Tokens.Codespan) {
       return `<code dir="ltr">${text}</code>`;
+    },
+    // كتل الشيفرة (برامج PIC بلغة المجمع مثلًا): تُكتب بإزاحة 4 مسافات لأن ملفات الدروس
+    // لا تقبل علامة \`، وتُعرض من اليسار إلى اليمين.
+    code({ text }: Tokens.Code) {
+      return `<pre dir="ltr" class="code-block"><code>${escapeHtml(text.replace(/\n+$/, ""))}</code></pre>\n`;
     },
     table(token: Tokens.Table) {
       const cell = (c: Tokens.TableCell, tag: "th" | "td") => `<${tag}>${this.parser.parseInline(c.tokens)}</${tag}>`;

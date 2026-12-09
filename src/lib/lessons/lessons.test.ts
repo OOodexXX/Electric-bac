@@ -51,6 +51,11 @@ describe("renderLessonMarkdown", () => {
     expect(html).toContain("<details>");
     expect(html).toContain("<p>نص الجواب.</p>");
   });
+
+  it("shows indented code (assembly programs) left to right and escaped", () => {
+    const html = renderLessonMarkdown("برنامج:\n\n    BSF STATUS, RP0 ; <bank 1>\n    BCF TRISB, 0\n");
+    expect(html).toContain('<pre dir="ltr" class="code-block"><code>BSF STATUS, RP0 ; &lt;bank 1&gt;\nBCF TRISB, 0</code></pre>');
+  });
 });
 
 describe("lesson content files", () => {

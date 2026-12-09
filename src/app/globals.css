@@ -2,23 +2,75 @@
 
 /*
   ألوان الهوية البصرية (القسم 4 في docs/spec.md).
-  تُستعمل في Tailwind بأسماء مثل bg-navy و text-electric و border-line.
+  تُستعمل في Tailwind بأسماء مثل bg-card و text-heading و border-line.
+  الرموز «الدلالية» (card, heading, ink, muted, surface, line, electric, warn, ok…) تتغير مع الوضع الليلي،
+  أما navy و accent فثابتة لأنها خلفيات الهوية (الشريط العلوي، الواجهة، الأزرار).
 */
 @theme {
   --color-navy: #0b1d3a;
   --color-navy-soft: #13294d;
+  --color-navy-deep: #071428;
+  --color-accent: #0e7490;
+  --color-accent-hover: #155e75;
+  --color-spark: #fbbf24;
+
   --color-electric: #0891b2;
   --color-electric-soft: #cff4fc;
   --color-surface: #f4f7fb;
+  --color-card: #ffffff;
   --color-line: #dbe3ee;
   --color-ink: #10213b;
+  --color-heading: #0b1d3a;
   --color-muted: #55657d;
-  --color-warn: #d97706;
+  --color-warn: #b45309;
   --color-warn-soft: #fef3c7;
   --color-ok: #15803d;
   --color-ok-soft: #dcfce7;
 
   --font-sans: var(--font-arabic), system-ui, sans-serif;
+
+  --shadow-card: 0 1px 2px rgb(11 29 58 / 0.04), 0 1px 3px rgb(11 29 58 / 0.06);
+  --shadow-lift: 0 10px 30px -12px rgb(11 29 58 / 0.25);
+}
+
+/* الوضع الليلي: يُفعَّل بـ data-theme="dark" على <html> (السكربت في layout.tsx). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-electric: #22d3ee;
+  --color-electric-soft: #0c3644;
+  --color-surface: #0a1222;
+  --color-card: #111c30;
+  --color-line: #233149;
+  --color-ink: #dbe4f0;
+  --color-heading: #f1f5f9;
+  --color-muted: #94a3b8;
+  --color-warn: #fbbf24;
+  --color-warn-soft: #33260a;
+  --color-ok: #4ade80;
+  --color-ok-soft: #0f2a1b;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-lift: 0 12px 30px -12px rgb(0 0 0 / 0.6);
+}
+
+/* جزء يبقى نهاريًا دائمًا مهما كان الوضع (المختبر: رسومه وألوانه مصممة للخلفية البيضاء). */
+[data-theme="light"] {
+  color-scheme: light;
+  --color-electric: #0891b2;
+  --color-electric-soft: #cff4fc;
+  --color-surface: #f4f7fb;
+  --color-card: #ffffff;
+  --color-line: #dbe3ee;
+  --color-ink: #10213b;
+  --color-heading: #0b1d3a;
+  --color-muted: #55657d;
+  --color-warn: #b45309;
+  --color-warn-soft: #fef3c7;
+  --color-ok: #15803d;
+  --color-ok-soft: #dcfce7;
+  --shadow-card: 0 1px 2px rgb(11 29 58 / 0.04), 0 1px 3px rgb(11 29 58 / 0.06);
+  --shadow-lift: 0 10px 30px -12px rgb(11 29 58 / 0.25);
 }
 
 body {
@@ -26,3 +78,126 @@ body {
   color: var(--color-ink);
 }
 
+::selection {
+  background: var(--color-electric-soft);
+  color: var(--color-heading);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-electric);
+  outline-offset: 2px;
+}
+
+html {
+  scroll-padding-top: 5rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* ===== مكوّنات متكررة ===== */
+
+/* بطاقة: خلفية وحد وظل خفيف. */
+@utility card {
+  border: 1px solid var(--color-line);
+  background: var(--color-card);
+  border-radius: 0.875rem;
+  box-shadow: var(--shadow-card);
+}
+
+/* بطاقة قابلة للنقر: ترتفع قليلًا ويتلون حدها. */
+@utility card-link {
+  border: 1px solid var(--color-line);
+  background: var(--color-card);
+  border-radius: 0.875rem;
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color 150ms,
+    box-shadow 150ms,
+    transform 150ms;
+  &:hover {
+    border-color: color-mix(in oklab, var(--color-electric) 60%, transparent);
+    box-shadow: var(--shadow-lift);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:hover {
+      transform: translateY(-2px);
+    }
+  }
+}
+
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.625rem;
+  padding: 0.625rem 1.15rem;
+  font-weight: 600;
+  line-height: 1.4;
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    color 150ms;
+}
+
+/* الزر الأساسي: أزرق كهربائي داكن بنص أبيض (تباين ≥ 5:1). */
+@utility btn-primary {
+  background: var(--color-accent);
+  color: #fff;
+  &:hover {
+    background: var(--color-accent-hover);
+  }
+}
+
+@utility btn-secondary {
+  border: 1px solid var(--color-line);
+  background: var(--color-card);
+  color: var(--color-ink);
+  &:hover {
+    border-color: var(--color-electric);
+    color: var(--color-heading);
+  }
+}
+
+/* شارة صغيرة (حالة الدرس، نوع النشاط…). */
+@utility chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 9999px;
+  padding: 0.2rem 0.7rem;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+
+/* سطر صغير فوق العنوان: «المحور 1»، «الحصة 2»… */
+@utility eyebrow {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-electric);
+}
+
+/* تنبيه بلون التحذير (مسودة، نسخة غير مؤكدة…). */
+@utility notice-warn {
+  border: 1px solid color-mix(in oklab, var(--color-warn) 35%, transparent);
+  border-inline-start-width: 4px;
+  background: var(--color-warn-soft);
+  border-radius: 0.625rem;
+}
+
+/* شبكة نقاط خفيفة توحي بلوحة تجارب إلكترونية (خلفية الواجهة الرئيسية والشريط العلوي للصفحات). */
+@utility circuit-grid {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.1) 1px, transparent 0),
+    radial-gradient(60rem 30rem at 85% -10%, rgb(34 211 238 / 0.22), transparent 60%),
+    radial-gradient(40rem 25rem at 0% 110%, rgb(14 116 144 / 0.35), transparent 60%);
+  background-size:
+    22px 22px,
+    auto,
+    auto;
+}

@@ -162,7 +162,11 @@ Tests live next to the code as `src/**/*.test.ts` (config: `vitest.config.mts`, 
 - `src/components/BidiText.tsx` wraps Latin/math runs inside Arabic text in `<bdi dir="ltr">` so expressions like «T = 1» don't render reversed. Use it for any Arabic text that embeds formulas or Latin symbols. The splitting is in `src/lib/bidi.ts` (tested). A closing parenthesis whose opening one is in the Arabic part stays outside the formula, so «(حوالي 1.1 s)» renders correctly. Greek letters, √, °, ′, ², ³, ≠ and _ are part of a formula («x = X √2 sin(ωt + φ)», «I_N ≠ 0»). Symbols like ⅓ are not matched, so write 1/3 in template text.
 - Next lab steps: finish the NE555 (editor stage, then templates for lessons 5, 6, 14), then diodes/transistors/AC, then mixed logic + electrical circuits.
 - `ProvisionalNotice` must stay visible while `version.provisional` is true.
-- `src/app/globals.css` — Tailwind v4 `@theme` color tokens (`navy`, `electric`, `surface`, `line`, `ink`, `muted`, `warn`, `ok`) and the Arabic font variable. Use these tokens, not raw hex colors.
+- `src/app/globals.css` — Tailwind v4 `@theme` color tokens and the Arabic font variable. Use these tokens, not raw hex colors.
+  - Brand tokens that never change: `navy` (header, hero, dark panels), `navy-soft`, `navy-deep`, `accent`/`accent-hover` (solid buttons, white text), `spark`.
+  - Semantic tokens that follow the theme: `surface` (page), `card` (cards, use instead of `bg-white`), `heading` (titles, use instead of `text-navy`), `ink`, `muted`, `line`, `electric`, `electric-soft`, `warn`, `warn-soft`, `ok`, `ok-soft`.
+  - Dark mode: `data-theme="dark"` on `<html>`, set before first paint by the inline script in `layout.tsx` (saved choice in `localStorage` `kahraba.theme`, else the system setting) and toggled by `ThemeToggle`. A subtree with `data-theme="light"` stays light: the lab page and circuit previews use it, because their SVG colors are drawn for white. Lesson figures keep a white background in both modes.
+  - Shared utilities (`@utility`): `card`, `card-link` (hover lift), `btn` + `btn-primary` / `btn-secondary`, `chip`, `eyebrow`, `notice-warn`, `circuit-grid` (dotted hero background). Page titles go through `PageHeader`; line icons through `components/icons.tsx` (`Icon`, `navIcon`).
 - Use logical Tailwind utilities (`ms-`/`me-`/`ps-`/`pe-`, `start`/`end`) so layouts stay correct in RTL.
 
 ## Gotchas

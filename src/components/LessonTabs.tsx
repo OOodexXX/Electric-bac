@@ -42,7 +42,7 @@ export function LessonTabs({ tabs }: { tabs: LessonTab[] }) {
         role="tablist"
         aria-label="أقسام الدرس"
         onKeyDown={onKeyDown}
-        className="flex gap-1 overflow-x-auto border-b border-line pb-px"
+        className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 pt-3 [scrollbar-width:thin] sm:-mx-8 sm:px-8"
       >
         {tabs.map((tab) => {
           const selected = tab.id === active;
@@ -59,10 +59,10 @@ export function LessonTabs({ tabs }: { tabs: LessonTab[] }) {
               aria-controls={`panel-${tab.id}`}
               tabIndex={selected ? 0 : -1}
               onClick={() => select(tab.id)}
-              className={`shrink-0 whitespace-nowrap rounded-t-md border-b-2 px-4 py-2.5 text-sm transition-colors ${
+              className={`relative -mb-px shrink-0 whitespace-nowrap rounded-t-lg border-b-2 px-3.5 py-3 text-sm transition-colors ${
                 selected
-                  ? "border-electric font-semibold text-navy"
-                  : "border-transparent text-muted hover:text-ink"
+                  ? "border-electric bg-electric-soft/50 font-semibold text-heading"
+                  : "border-transparent text-muted hover:bg-surface hover:text-ink"
               }`}
             >
               {tab.label}
@@ -79,7 +79,7 @@ export function LessonTabs({ tabs }: { tabs: LessonTab[] }) {
           aria-labelledby={`tab-${tab.id}`}
           hidden={tab.id !== active}
           tabIndex={0}
-          className="py-6 focus:outline-none"
+          className="py-7 focus:outline-none sm:py-8"
         >
           {tab.panel}
         </div>

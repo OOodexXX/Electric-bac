@@ -5,8 +5,8 @@ export function ProvisionalNotice({ version }: { version: CurriculumVersion }) {
   if (!version.provisional) return null;
 
   return (
-    <div role="note" className="rounded-lg border border-warn/40 bg-warn-soft p-4 text-sm">
-      <p className="font-semibold text-ink">نسخة المنهج لم تُؤكَّد بعد</p>
+    <div role="note" className="notice-warn p-4 text-sm">
+      <p className="font-semibold text-heading">نسخة المنهج لم تُؤكَّد بعد</p>
       <p className="mt-1 text-muted">{version.sourceNote}</p>
     </div>
   );

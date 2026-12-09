@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BidiText } from "@/components/BidiText";
+import { Icon } from "@/components/icons";
 import { LessonTabs } from "@/components/LessonTabs";
 import { CircuitPreview } from "@/components/lab/CircuitPreview";
 import { templateHref, templatesForLesson } from "@/lib/circuit/templates";
@@ -43,7 +44,7 @@ type Params = PageProps<"/curriculum/[axisSlug]/[lessonSlug]">["params"];
 // قراءة params تتم داخل <Suspense> حتى يبقى التنقل بين الدروس فوريًا (Next 16).
 export default function LessonPage(props: PageProps<"/curriculum/[axisSlug]/[lessonSlug]">) {
   return (
-    <article className="mx-auto w-full max-w-5xl px-4 py-10">
+    <article className="mx-auto w-full max-w-5xl px-4 py-10 sm:py-12">
       <Suspense fallback={<LessonFallback />}>
         <LessonContent params={props.params} />
       </Suspense>
@@ -55,8 +56,8 @@ function LessonFallback() {
   return (
     <div aria-busy="true" className="animate-pulse">
       <p className="text-sm text-muted">جارٍ تحميل الدرس…</p>
-      <div className="mt-4 h-9 w-2/3 rounded bg-surface" />
-      <div className="mt-8 h-64 rounded-lg border border-line bg-white" />
+      <div className="mt-4 h-9 w-2/3 rounded-lg bg-line/60" />
+      <div className="card mt-8 h-64" />
     </div>
   );
 }
@@ -80,25 +81,26 @@ async function LessonContent({ params }: { params: Params }) {
   return (
     <>
       <RecordLessonVisit lessonId={lesson.id} />
-      <nav aria-label="مسار التنقل" className="flex flex-wrap gap-x-2 text-sm text-muted">
+      <nav aria-label="مسار التنقل" className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
         <Link href="/curriculum" className="hover:text-electric">
           المنهج
         </Link>
-        <span>/</span>
+        <span aria-hidden>‹</span>
         <Link href={`/curriculum/${axis.slug}`} className="hover:text-electric">
           المحور {axis.order}: {axis.title}
         </Link>
       </nav>
 
       <header className="mt-4">
-        <p className="text-sm font-semibold text-electric">
-          {lessonLabel(lesson)}
-          {lesson.section && !lesson.introductory && <span className="font-normal text-muted"> · {lesson.section}</span>}
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="chip bg-electric-soft text-heading">{lessonLabel(lesson)}</span>
+          {lesson.section && !lesson.introductory && <span className="text-muted">{lesson.section}</span>}
+          {lesson.hours && <span className="text-muted">· {lesson.hours} سا</span>}
         </p>
-        <h1 className="mt-1 text-3xl font-bold text-navy">{lesson.title}</h1>
+        <h1 className="mt-3 text-3xl font-bold leading-snug text-heading sm:text-4xl sm:leading-snug">{lesson.title}</h1>
         {lesson.frenchTerm && (
-          <p className="mt-1 text-muted">
-            <span lang="fr" dir="ltr">
+          <p className="mt-2 text-muted">
+            <span lang="fr" dir="ltr" className="font-medium">
               {lesson.frenchTerm}
             </span>
           </p>
@@ -108,25 +110,36 @@ async function LessonContent({ params }: { params: Params }) {
       <div className="mt-6 grid gap-3">
         <ProvisionalNotice version={version} />
         {lesson.introductory && (
-          <p className="rounded-md border border-line bg-surface px-4 py-3 text-sm">
-            <span className="font-semibold">درس تمهيدي:</span> أضافته المنصة لتسهيل البداية، وليس حصة من المخطط الزمني الرسمي
+          <p className="card px-4 py-3 text-sm">
+            <span className="font-semibold text-heading">درس تمهيدي:</span> أضافته المنصة لتسهيل البداية، وليس حصة من المخطط الزمني الرسمي
             2026/2027.
           </p>
         )}
         {content && <ContentNotice content={content} />}
       </div>
 
-      <div className="mt-8 rounded-lg border border-line bg-white px-4 sm:px-6">
+      <div className="card mt-8 px-4 sm:px-8">
         <LessonTabs tabs={tabs} />
       </div>
 
       {exerciseCount > 0 && (
         <Link
           href={`/exercises#${lesson.slug}`}
-          className="mt-4 flex items-center justify-between rounded-lg border border-line bg-surface p-4 hover:border-electric"
+          className="card-link group mt-4 flex items-center justify-between gap-3 p-4"
         >
-          <span className="font-semibold">تمارين هذا الدرس ({exerciseCount})</span>
-          <span className="text-electric">حلّ التمارين ←</span>
+          <span className="flex items-center gap-3">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-electric-soft text-electric">
+              <Icon name="exercises" className="h-5 w-5" />
+            </span>
+            <span>
+              <span className="block font-semibold text-heading">تمارين هذا الدرس ({exerciseCount})</span>
+              <span className="block text-sm text-muted">مع حلول مفصلة خطوة بخطوة</span>
+            </span>
+          </span>
+          <span className="flex items-center gap-1.5 font-semibold text-electric">
+            حلّ التمارين
+            <Icon name="arrow" className="h-4 w-4" />
+          </span>
         </Link>
       )}
 
@@ -139,8 +152,8 @@ async function LessonContent({ params }: { params: Params }) {
 function ContentNotice({ content }: { content: LessonContent }) {
   if (content.status === "published") return null;
   return (
-    <p className="rounded-md border border-warn/40 bg-warn-soft px-4 py-3 text-sm">
-      <span className="font-semibold">{content.status === "review" ? "قيد المراجعة" : "مسودة — تحتاج مراجعة أستاذ"}.</span>{" "}
+    <p className="notice-warn px-4 py-3 text-sm">
+      <span className="font-semibold text-heading">{content.status === "review" ? "قيد المراجعة" : "مسودة — تحتاج مراجعة أستاذ"}.</span>{" "}
       <BidiText text={`المصدر: ${content.source}`} />
     </p>
   );
@@ -151,7 +164,7 @@ function SectionBody({ section }: { section: LessonSection }) {
   return (
     <>
       {section.assistantDraft && (
-        <p className="mb-4 rounded-md border border-warn/40 bg-warn-soft px-3 py-2 text-sm">
+        <p className="notice-warn mb-5 px-3 py-2 text-sm">
           كتب المساعد هذا القسم كمسودة، ويحتاج إلى مراجعة أستاذ قبل اعتماده.
         </p>
       )}
@@ -183,26 +196,28 @@ function TabPanel({
             </div>
           )}
           {templates.map((t) => (
-            <article key={t.slug} className="rounded-lg border border-line bg-surface p-4">
-              <CircuitPreview circuit={t.circuit} className="max-h-64 w-full rounded-md bg-white" />
-              <h3 className="mt-3 text-lg font-bold text-navy">{t.title}</h3>
-              <p className="mt-1 text-muted">
-                <BidiText text={t.summary} />
-              </p>
-              <div className="mt-2 space-y-1 text-sm">
-                {t.explanation.map((p, i) => (
-                  <p key={i}>
-                    <BidiText text={p} />
-                  </p>
-                ))}
+            <article key={t.slug} className="overflow-hidden rounded-xl border border-line bg-surface">
+              <div data-theme="light" className="border-b border-line bg-white p-3">
+                <CircuitPreview circuit={t.circuit} className="max-h-64 w-full" />
               </div>
-              {t.status === "draft" && <p className="mt-2 text-xs text-muted">شرح مبدئي — يحتاج إلى مراجعة أستاذ.</p>}
-              <Link
-                href={templateHref(t.slug)}
-                className="mt-3 inline-block rounded-md bg-electric px-4 py-2 font-semibold text-white hover:opacity-90"
-              >
-                افتح في المختبر وجرّب ←
-              </Link>
+              <div className="p-4 sm:p-5">
+                <h3 className="text-lg font-bold text-heading">{t.title}</h3>
+                <p className="mt-1 text-muted">
+                  <BidiText text={t.summary} />
+                </p>
+                <div className="mt-2 space-y-1 text-sm">
+                  {t.explanation.map((p, i) => (
+                    <p key={i}>
+                      <BidiText text={p} />
+                    </p>
+                  ))}
+                </div>
+                {t.status === "draft" && <p className="mt-2 text-xs text-muted">شرح مبدئي — يحتاج إلى مراجعة أستاذ.</p>}
+                <Link href={templateHref(t.slug)} className="btn btn-primary mt-4">
+                  <Icon name="lab" className="h-4 w-4" />
+                  افتح في المختبر وجرّب
+                </Link>
+              </div>
             </article>
           ))}
         </div>
@@ -217,7 +232,7 @@ function TabPanel({
     return (
       <>
         <dl className="grid gap-1 sm:grid-cols-[auto_1fr] sm:gap-x-6">
-          <dt className="font-semibold">{ctx.lesson.title}</dt>
+          <dt className="font-semibold text-heading">{ctx.lesson.title}</dt>
           <dd lang="fr" dir="ltr" className="text-end text-muted sm:text-start">
             {ctx.lesson.frenchTerm}
           </dd>
@@ -254,8 +269,8 @@ function TabPanel({
   }
 
   return (
-    <div className="rounded-md border border-dashed border-line bg-surface p-6 text-center">
-      <p className="font-semibold">هذا القسم لم يُكتب بعد.</p>
+    <div className="rounded-xl border border-dashed border-line bg-surface p-8 text-center">
+      <p className="font-semibold text-heading">هذا القسم لم يُكتب بعد.</p>
       <p className="mt-1 text-sm text-muted">{placeholder}</p>
     </div>
   );
@@ -270,23 +285,23 @@ function LessonPager({ ctx }: { ctx: LessonContext }) {
   return (
     <nav aria-label="التنقل بين الدروس" className="mt-8 grid gap-3 sm:grid-cols-2">
       {previous ? (
-        <Link
-          href={lessonHref(axis, previous)}
-          className="rounded-lg border border-line bg-white p-4 hover:border-electric"
-        >
-          <span className="text-sm text-muted">→ الدرس السابق</span>
-          <span className="mt-1 block font-semibold">{previous.title}</span>
+        <Link href={lessonHref(axis, previous)} className="card-link group p-4">
+          <span className="flex items-center gap-1.5 text-sm text-muted">
+            <Icon name="arrowBack" className="h-4 w-4" />
+            الدرس السابق
+          </span>
+          <span className="mt-1 block font-semibold text-heading">{previous.title}</span>
         </Link>
       ) : (
         <span />
       )}
       {next && (
-        <Link
-          href={lessonHref(axis, next)}
-          className="rounded-lg border border-line bg-white p-4 text-end hover:border-electric"
-        >
-          <span className="text-sm text-muted">الدرس التالي ←</span>
-          <span className="mt-1 block font-semibold">{next.title}</span>
+        <Link href={lessonHref(axis, next)} className="card-link group p-4 text-end">
+          <span className="flex items-center justify-end gap-1.5 text-sm text-muted">
+            الدرس التالي
+            <Icon name="arrow" className="h-4 w-4" />
+          </span>
+          <span className="mt-1 block font-semibold text-heading">{next.title}</span>
         </Link>
       )}
     </nav>

@@ -26,8 +26,8 @@ export function StudentDashboard({ catalog }: { catalog: DashboardCatalog }) {
 
   return (
     <>
-      <div className="mt-6 rounded-lg border border-warn/40 bg-warn-soft p-4 text-sm">
-        <p className="font-semibold">تقدمك محفوظ في هذا المتصفح فقط.</p>
+      <div className="notice-warn p-4 text-sm">
+        <p className="font-semibold text-heading">تقدمك محفوظ في هذا المتصفح فقط.</p>
         <p className="mt-1 text-muted">
           لا توجد حسابات بعد: إذا غيّرت الجهاز أو المتصفح أو مسحت بياناته فلن يظهر تقدمك. فتح درس لا يعني أنك
           أتقنته؛ قياس الفهم يأتي مع بنك التمارين.
@@ -37,7 +37,7 @@ export function StudentDashboard({ catalog }: { catalog: DashboardCatalog }) {
       {progress === null ? (
         <div aria-busy="true" className="mt-8 animate-pulse">
           <p className="text-sm text-muted">جارٍ تحميل تقدمك…</p>
-          <div className="mt-4 h-28 rounded-lg border border-line bg-white" />
+          <div className="card mt-4 h-28" />
         </div>
       ) : (
         <Content catalog={catalog} progress={progress} now={now} onClear={clear} />
@@ -62,33 +62,36 @@ function Content({
 
   return (
     <>
-      <section aria-labelledby="resume" className="mt-8 rounded-lg border border-line bg-white p-5">
-        <h2 id="resume" className="text-xl font-bold text-navy">
+      <section
+        aria-labelledby="resume"
+        className="circuit-grid mt-8 overflow-hidden rounded-2xl bg-navy p-6 text-white shadow-[var(--shadow-lift)]"
+      >
+        <h2 id="resume" className="text-xl font-bold">
           تابع تعلمك
         </h2>
         {last ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-sm text-muted">
+              <p className="text-sm text-white/65">
                 آخر ما فتحته ({formatWhen(last.at, now)}) · {last.context}
               </p>
               <p className="mt-1 text-lg font-semibold">{last.title}</p>
             </div>
             <Link
               href={last.href}
-              className="rounded-md bg-electric px-4 py-2 font-semibold text-white hover:opacity-90"
+              className="btn bg-cyan-400 text-navy hover:bg-cyan-300"
             >
               {last.kind === "lesson" ? "ارجع إلى الدرس ←" : "افتح الدارة في المختبر ←"}
             </Link>
           </div>
         ) : (
           <div className="mt-3">
-            <p className="text-muted">لم تفتح أي درس أو دارة بعد. ابدأ من المنهج أو جرّب دارة في المختبر.</p>
+            <p className="text-white/70">لم تفتح أي درس أو دارة بعد. ابدأ من المنهج أو جرّب دارة في المختبر.</p>
             <div className="mt-3 flex flex-wrap gap-3">
-              <Link href="/curriculum" className="rounded-md bg-navy px-4 py-2 text-white hover:bg-navy-soft">
+              <Link href="/curriculum" className="btn bg-cyan-400 text-navy hover:bg-cyan-300">
                 تصفّح المنهج
               </Link>
-              <Link href="/lab" className="rounded-md border border-line px-4 py-2 hover:border-electric">
+              <Link href="/lab" className="btn border border-white/25 text-white hover:bg-white/10">
                 ادخل المختبر
               </Link>
             </div>
@@ -98,7 +101,7 @@ function Content({
 
       <section aria-labelledby="coverage" className="mt-8">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="coverage" className="text-xl font-bold text-navy">
+          <h2 id="coverage" className="text-xl font-bold text-heading">
             ما فتحته من المنهج
           </h2>
           <p className="text-sm text-muted">
@@ -111,10 +114,10 @@ function Content({
             <li key={axis.id}>
               <Link
                 href={axis.href}
-                className="flex h-full flex-col rounded-lg border border-line bg-white p-4 transition-colors hover:border-electric"
+                className="card-link flex h-full flex-col p-5"
               >
                 <span className="text-sm font-semibold text-electric">المحور {axis.order}</span>
-                <span className="mt-1 font-bold leading-snug">{axis.title}</span>
+                <span className="mt-1 font-bold leading-snug text-heading">{axis.title}</span>
                 <span className="mt-auto pt-4">
                   <Bar
                     value={axis.lessonsOpened}
@@ -139,13 +142,13 @@ function Content({
       </section>
 
       <section aria-labelledby="recent" className="mt-8">
-        <h2 id="recent" className="text-xl font-bold text-navy">
+        <h2 id="recent" className="text-xl font-bold text-heading">
           النشاط الأخير
         </h2>
         {summary.recent.length === 0 ? (
           <p className="mt-3 text-muted">لا يوجد نشاط بعد.</p>
         ) : (
-          <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-white">
+          <ul className="card mt-3 divide-y divide-line overflow-hidden">
             {summary.recent.map((a) => (
               <ActivityRow key={`${a.kind}:${a.id}`} activity={a} now={now} />
             ))}
@@ -153,8 +156,8 @@ function Content({
         )}
       </section>
 
-      <section className="mt-8 rounded-lg border border-dashed border-line bg-white p-5">
-        <h2 className="font-bold">لم تُبنَ بعد</h2>
+      <section className="mt-8 rounded-xl border border-dashed border-line bg-card p-5">
+        <h2 className="font-bold text-heading">لم تُبنَ بعد</h2>
         <p className="mt-1 text-sm text-muted">
           «خطة المراجعة» و«نقاط تحتاج إلى تحسين» و«تحدي اليوم» تعتمد على بنك التمارين وتصحيحه، وستُضاف معه.
         </p>
@@ -164,7 +167,7 @@ function Content({
         <button
           type="button"
           onClick={onClear}
-          className="mt-8 rounded-md border border-warn/60 px-4 py-2 text-sm text-warn hover:bg-warn-soft"
+          className="btn mt-8 border border-warn/50 py-2 text-sm text-warn hover:bg-warn-soft"
         >
           مسح تقدمي من هذا المتصفح
         </button>
@@ -176,13 +179,13 @@ function Content({
 function ActivityRow({ activity, now }: { activity: ResolvedActivity; now: number }) {
   return (
     <li>
-      <Link href={activity.href} className="flex flex-wrap items-center justify-between gap-2 p-3 hover:bg-surface">
+      <Link href={activity.href} className="flex flex-wrap items-center justify-between gap-2 p-4 transition-colors hover:bg-surface">
         <span>
-          <span className="block font-semibold">{activity.title}</span>
+          <span className="block font-semibold text-heading">{activity.title}</span>
           <span className="block text-sm text-muted">{activity.context}</span>
         </span>
         <span className="flex items-center gap-2 text-sm text-muted">
-          <span className="rounded-full bg-surface px-2 py-0.5 text-xs">
+          <span className={`chip ${activity.kind === "lesson" ? "bg-electric-soft text-heading" : "bg-ok-soft text-ok"}`}>
             {activity.kind === "lesson" ? "درس" : "دارة"}
           </span>
           {formatWhen(activity.at, now)}

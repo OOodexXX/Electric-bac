@@ -275,7 +275,10 @@ function Help() {
       <ul className="space-y-0.5" dir="ltr">
         <li className="text-end"><kbd>R</kbd> تدوير · <kbd>Delete</kbd> حذف · <kbd>Esc</kbd> إلغاء</li>
         <li className="text-end"><kbd>Ctrl+Z</kbd> تراجع · <kbd>Ctrl+Y</kbd> إعادة · <kbd>W</kbd> سلك</li>
+        <li className="text-end"><kbd>Ctrl+C</kbd> نسخ · <kbd>Ctrl+V</kbd> لصق · <kbd>Ctrl+D</kbd> تكرار</li>
+        <li className="text-end"><kbd>Ctrl+S</kbd> حفظ في ملف · <kbd>Ctrl+O</kbd> فتح ملف</li>
       </ul>
+      <p className="mt-1">الزر الأيمن على عنصر أو على اللوحة يعرض هذه الأوامر.</p>
     </div>
   );
 }

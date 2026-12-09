@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/PageHeader";
 import { StudentDashboard } from "@/components/StudentDashboard";
 import { TEMPLATES, templateHref } from "@/lib/circuit/templates";
 import { getCurriculum, lessonHref } from "@/lib/curriculum";
@@ -16,9 +17,11 @@ export default async function DashboardPage() {
   });
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-4 py-10">
-      <h1 className="text-3xl font-bold text-navy">لوحة الطالب</h1>
-      <p className="mt-2 text-muted">تابع ما فتحته من دروس ودارات، وارجع إلى آخر ما عملت عليه.</p>
+    <section className="mx-auto w-full max-w-6xl px-4 py-10 sm:py-12">
+      <PageHeader
+        title="لوحة الطالب"
+        description="تابع ما فتحته من دروس ودارات، وارجع إلى آخر ما عملت عليه."
+      />
       <StudentDashboard catalog={catalog} />
     </section>
   );

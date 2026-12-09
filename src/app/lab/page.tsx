@@ -16,9 +16,10 @@ export default async function LabPage() {
   }
 
   return (
-    <>
+    // المختبر يبقى نهاريًا دائمًا: ألوان الرسوم والأسلاك والمنحنيات مصممة للخلفية البيضاء.
+    <div data-theme="light" className="bg-surface text-ink">
       <h1 className="sr-only">مختبر الدارات</h1>
       <CircuitEditor lessons={lessons} />
-    </>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { GRID, getDef, type ComponentKind } from "@/lib/circuit/catalog";
 import {
   computeNets,
@@ -14,6 +14,8 @@ import {
   type Circuit,
   type CircuitComponent,
   type Point,
+  type PropValue,
+  type Rotation,
 } from "@/lib/circuit/model";
 import {
   clockFrequencies,
@@ -50,6 +52,7 @@ import { appendScopeSamples, OscilloscopePanel, type ScopeSample } from "./Oscil
 import { FresnelPanel } from "./Fresnel";
 import { PropertiesPanel, type Selection } from "./PropertiesPanel";
 import { ComponentSymbol } from "./symbols";
+import { ContextMenu, type MenuItem } from "./ContextMenu";
 
 type Tool = "select" | "wire";
 
@@ -102,6 +105,12 @@ const TEMPLATE_KEY = "kahraba.lab.template";
 // القالب يُفتح نسخةً: الطالب يعدّل نسخته فقط، والقالب الأصلي لا يتغير.
 const copyOf = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
+// عنصر منسوخ (Ctrl+C أو «نسخ» في قائمة الزر الأيمن). at = موضع آخر لصق، ليُزاح اللصق التالي عنه.
+type Clip = { kind: ComponentKind; rotation: Rotation; props: Record<string, PropValue>; at: Point };
+// قائمة الزر الأيمن: على عنصر، على سلك، أو على مساحة فارغة (at = نقطة الشبكة تحت المؤشر).
+type Menu = { x: number; y: number; target: "component" | "wire" | "canvas"; at: Point };
+const PASTE_OFFSET = 2; // خانات الشبكة بين العنصر المنسوخ ونسخته عند اللصق بلوحة المفاتيح
+
 export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink> }) {
   const [history, dispatch] = useReducer(editorReducer, undefined, () => initHistory());
   const circuit = history.present;
@@ -127,6 +136,9 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   const svgRef = useRef<SVGSVGElement>(null);
   // القالب المفتوح حاليًا (لعرض شرحه).
   const [activeTemplate, setActiveTemplate] = useState<string | null>(null);
+  const [clipboard, setClipboard] = useState<Clip | null>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   // تحميل الدارة المحفوظة في المتصفح، ثم الحفظ بعد كل تعديل.
   // رابط مثل /lab?template=rs-latch (من صفحة درس) يفتح القالب فوق الدارة المحفوظة، ويمكن التراجع عنه.
@@ -383,6 +395,97 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     setSelection(null);
   }, []);
 
+  // ---------- نسخ / لصق / حفظ في ملف ----------
+
+  const copySelection = (): boolean => {
+    if (!selectedComponent) return false;
+    const { kind, rotation, props, x, y } = selectedComponent;
+    setClipboard({ kind, rotation, props: { ...props }, at: { x, y } });
+    return true;
+  };
+
+  const cutSelection = (): boolean => {
+    if (!copySelection()) return false;
+    deleteSelection();
+    return true;
+  };
+
+  // يلصق العنصر المنسوخ عند النقطة المعطاة، أو بجانب آخر نسخة (مزاحًا قليلًا) إن لم تُعطَ.
+  const paste = (at?: Point, clip: Clip | null = clipboard): boolean => {
+    if (!clip) return false;
+    const target = at ?? { x: clip.at.x + PASTE_OFFSET, y: clip.at.y + PASTE_OFFSET };
+    const snapped = snapOntoWire(circuit, clip.kind, target, clip.rotation);
+    dispatch({ type: "add", kind: clip.kind, at: snapped.at, rotation: snapped.rotation, props: { ...clip.props } });
+    setSelection({ type: "component", id: `c${circuit.nextId}` });
+    setClipboard({ ...clip, at: snapped.at });
+    setPlacing(null);
+    return true;
+  };
+
+  // تكرار = نسخ ولصق مباشرة بجانب العنصر، دون تغيير ما في الحافظة.
+  const duplicateSelection = (): boolean => {
+    if (!selectedComponent) return false;
+    const { kind, rotation, props, x, y } = selectedComponent;
+    return paste(undefined, { kind, rotation, props: { ...props }, at: { x, y } });
+  };
+
+  // الدارة محفوظة تلقائيًا في هذا المتصفح؛ «حفظ في ملف» يصدّرها لنقلها إلى جهاز آخر أو مشاركتها.
+  const saveToFile = (): boolean => {
+    const blob = new Blob([serializeCircuit(circuit)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${activeTemplate ?? "dara"}.kahraba.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    return true;
+  };
+
+  const openFile = (): boolean => {
+    fileInput.current?.click();
+    return true;
+  };
+
+  const loadFromFile = async (file: File) => {
+    const parsed = parseCircuit(await file.text());
+    if (!parsed) {
+      window.alert("تعذّر فتح الملف: ليس دارة محفوظة من مختبر كهرباء باك، أو أنه تالف.");
+      return;
+    }
+    const empty = circuit.components.length + circuit.wires.length === 0;
+    if (!empty && !window.confirm(`فتح «${file.name}» مكان الدارة الحالية؟ يمكنك الرجوع إلى دارتك بـ Ctrl+Z.`)) return;
+    dispatch({ type: "replace", circuit: parsed });
+    setActiveTemplate(null);
+    setSelection(null);
+    setPlacing(null);
+    setRunning(false);
+    resetSimulation();
+    setView({ x: 0, y: 0, zoom: 1 });
+  };
+
+  // الاختصارات تقرأ آخر نسخة من الدوال (الحافظة والتحديد يتغيران مع كل رسم).
+  const clipboardKeys = useRef<Record<string, () => boolean>>({});
+  useEffect(() => {
+    clipboardKeys.current = {
+      c: copySelection,
+      x: cutSelection,
+      v: () => paste(cursor ?? undefined),
+      d: duplicateSelection,
+      s: saveToFile,
+      o: openFile,
+    };
+  });
+
+  const openMenu = (e: ReactMouseEvent, target: Menu["target"]) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (drag) return;
+    setPlacing(null);
+    setMenu({ x: e.clientX, y: e.clientY, target, at: toGrid(toWorld(e.clientX, e.clientY)) });
+  };
+
   // اختصارات لوحة المفاتيح (تُتجاهل أثناء الكتابة في حقل).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -394,6 +497,9 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
       } else if ((e.ctrlKey || e.metaKey) && key === "y") {
         e.preventDefault();
         dispatch({ type: "redo" });
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && key in clipboardKeys.current) {
+        // Ctrl+C / X / D تعمل على العنصر المحدد فقط، و Ctrl+V عند وجود عنصر منسوخ؛ وإلا يبقى سلوك المتصفح.
+        if (clipboardKeys.current[key]()) e.preventDefault();
       } else if (e.ctrlKey || e.metaKey || e.altKey) {
         return;
       } else if (key === "delete" || key === "backspace") {
@@ -404,6 +510,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
         setTool((t) => (t === "wire" ? "select" : "wire"));
       } else if (key === "escape") {
         cancel();
+        setMenu(null);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -619,6 +726,43 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
 
   // ---------- العرض ----------
 
+  const menuItems = (m: Menu): MenuItem[] => {
+    const sep: MenuItem = { kind: "separator" };
+    if (m.target === "component") {
+      return [
+        { kind: "item", label: "نسخ", shortcut: "Ctrl+C", onSelect: copySelection },
+        { kind: "item", label: "قص", shortcut: "Ctrl+X", onSelect: cutSelection },
+        { kind: "item", label: "تكرار", shortcut: "Ctrl+D", onSelect: duplicateSelection },
+        sep,
+        { kind: "item", label: "تدوير", shortcut: "R", onSelect: rotateSelection },
+        sep,
+        { kind: "item", label: "حذف", shortcut: "Delete", onSelect: deleteSelection, danger: true },
+      ];
+    }
+    if (m.target === "wire") {
+      return [{ kind: "item", label: "حذف السلك", shortcut: "Delete", onSelect: deleteSelection, danger: true }];
+    }
+    const empty = circuit.components.length + circuit.wires.length === 0;
+    return [
+      {
+        kind: "item",
+        label: clipboard ? `لصق «${getDef(clipboard.kind).label}» هنا` : "لصق هنا",
+        shortcut: "Ctrl+V",
+        onSelect: () => paste(m.at),
+        disabled: !clipboard,
+      },
+      sep,
+      { kind: "item", label: "تراجع", shortcut: "Ctrl+Z", onSelect: () => dispatch({ type: "undo" }), disabled: history.past.length === 0 },
+      { kind: "item", label: "إعادة", shortcut: "Ctrl+Y", onSelect: () => dispatch({ type: "redo" }), disabled: history.future.length === 0 },
+      sep,
+      { kind: "item", label: "حفظ الدارة في ملف", shortcut: "Ctrl+S", onSelect: saveToFile, disabled: empty },
+      { kind: "item", label: "فتح دارة من ملف…", shortcut: "Ctrl+O", onSelect: openFile },
+      sep,
+      { kind: "item", label: "إعادة ضبط العرض", onSelect: () => setView({ x: 0, y: 0, zoom: 1 }) },
+      { kind: "item", label: "دارة جديدة", onSelect: newCircuit, disabled: empty, danger: true },
+    ];
+  };
+
   const wirePreview = drag?.kind === "wire" ? routeWire(circuit, drag.from, drag.to) : [];
   const ghost = placing && cursor ? snapOntoWire(circuit, placing, cursor) : null;
   const svgCursor = placing ? "copy" : drag?.kind === "pan" ? "grabbing" : tool === "wire" ? "crosshair" : "default";
@@ -628,6 +772,21 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
       className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 lg:grid-cols-[15rem_1fr_16rem]"
       style={{ ["--lab-body" as string]: "#ffffff" }}
     >
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        aria-hidden
+        tabIndex={-1}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void loadFromFile(file);
+        }}
+      />
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu)} onClose={() => setMenu(null)} />}
+
       <aside className="order-3 max-h-[60vh] overflow-y-auto border-line bg-white p-3 lg:order-none lg:max-h-[calc(100dvh-4rem)] lg:border-e">
         <Palette
           placing={placing}
@@ -685,6 +844,10 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
               setDrag(null);
             }}
             onPointerLeave={() => setCursor(null)}
+            onContextMenu={(e) => {
+              setSelection(null);
+              openMenu(e, "canvas");
+            }}
           >
             <defs>
               <pattern id="lab-grid" width={GRID} height={GRID} patternUnits="userSpaceOnUse" x={-GRID / 2} y={-GRID / 2}>
@@ -706,7 +869,15 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
               {circuit.wires.map((w) => {
                 const selected = selection?.type === "wire" && selection.id === w.id;
                 return (
-                  <g key={w.id} onPointerDown={(e) => onWireDown(e, w.id)} className="cursor-pointer">
+                  <g
+                    key={w.id}
+                    onPointerDown={(e) => onWireDown(e, w.id)}
+                    onContextMenu={(e) => {
+                      setSelection({ type: "wire", id: w.id });
+                      openMenu(e, "wire");
+                    }}
+                    className="cursor-pointer"
+                  >
                     <line x1={w.a.x * GRID} y1={w.a.y * GRID} x2={w.b.x * GRID} y2={w.b.y * GRID} stroke="transparent" strokeWidth={12} />
                     <line
                       x1={w.a.x * GRID}
@@ -738,6 +909,10 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
                     flagged={flagged.has(comp.id)}
                     result={resultOf(comp.id)}
                     onDown={(e) => onComponentDown(e, comp)}
+                    onContextMenu={(e) => {
+                      setSelection({ type: "component", id: comp.id });
+                      openMenu(e, "component");
+                    }}
                     onTerminalDown={onTerminalDown}
                   />
                 );
@@ -858,6 +1033,7 @@ function PlacedComponent({
   flagged,
   result,
   onDown,
+  onContextMenu,
   onTerminalDown,
 }: {
   comp: CircuitComponent;
@@ -866,6 +1042,7 @@ function PlacedComponent({
   flagged: boolean;
   result?: ComponentResult;
   onDown: (e: ReactPointerEvent) => void;
+  onContextMenu: (e: ReactMouseEvent) => void;
   onTerminalDown: (e: ReactPointerEvent, p: Point) => void;
 }) {
   const def = getDef(comp.kind);
@@ -894,6 +1071,7 @@ function PlacedComponent({
       <g
         transform={`translate(${comp.x * GRID} ${comp.y * GRID}) rotate(${comp.rotation * 90})`}
         onPointerDown={onDown}
+        onContextMenu={onContextMenu}
         className="cursor-move"
         color={color}
         stroke={color}
