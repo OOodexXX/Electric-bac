@@ -1,5 +1,6 @@
-import { defaultProps, getDef, isComponentKind } from "./catalog";
+import { defaultProps, isComponentKind } from "./catalog";
 import type { Circuit, CircuitComponent, Point, Wire } from "./model";
+import { invalidProps } from "./props";
 
 // حفظ الدارة في متصفح الطالب. أي بيانات تالفة أو قديمة تُرفض بدل أن تكسر المحرر.
 
@@ -16,11 +17,8 @@ function isComponent(v: unknown): v is CircuitComponent {
   if (!isComponentKind(c.kind) || !isInt(c.x) || !isInt(c.y)) return false;
   if (![0, 1, 2, 3].includes(c.rotation)) return false;
   if (typeof c.props !== "object" || c.props === null) return false;
-  return getDef(c.kind).props.every((p) =>
-    p.type === "number"
-      ? typeof c.props[p.key] === "number" && Number.isFinite(c.props[p.key])
-      : typeof c.props[p.key] === "boolean",
-  );
+  // النوع والحدود نفسها التي تطبقها لوحة الخصائص والمحرك (props.ts).
+  return invalidProps(c).length === 0;
 }
 
 const isWire = (v: unknown): v is Wire =>

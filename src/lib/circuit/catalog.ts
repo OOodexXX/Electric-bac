@@ -5,9 +5,29 @@ export const GRID = 20;
 
 export type Terminal = { name: string; x: number; y: number };
 
-export type PropDef =
-  | { key: string; label: string; type: "number"; unit: string; default: number; min?: number }
-  | { key: string; label: string; type: "boolean"; default: boolean; on: string; off: string };
+// حدود الخاصية العددية: min شامل (القيمة ≥ min)، إلا إذا كان minExclusive (القيمة > min)، و max بالقاعدة
+// نفسها. بلا min: أي قيمة محددة، والسالبة لها معنى (توتر المولد المستمر). لوحة الخصائص وقراءة الملفات
+// والمحرك تطبق هذه الحدود نفسها (props.ts)، والحدود تتبع ما يدعمه النموذج وتختبره اختباراته.
+export type NumberPropDef = {
+  key: string;
+  label: string;
+  type: "number";
+  unit: string;
+  default: number;
+  min?: number;
+  minExclusive?: boolean;
+  max?: number;
+  maxExclusive?: boolean;
+  // جملة قصيرة تحت الحقل، لقيمة لها معنى خاص (مثل 0 = محول مثالي).
+  hint?: string;
+};
+export type BooleanPropDef = { key: string; label: string; type: "boolean"; default: boolean; on: string; off: string };
+export type PropDef = NumberPropDef | BooleanPropDef;
+
+// موجبة تمامًا (> 0): مقاومة، سعة، تواتر، توتر مولد... الصفر يجعل النموذج بلا معنى.
+const POSITIVE = { min: 0, minExclusive: true } as const;
+// الصفر مقبول (≥ 0): عتبات النماذج المثالية، مثل الثنائي والثايرستور المثاليين (عتبة 0 V) في القوالب.
+const NON_NEGATIVE = { min: 0 } as const;
 
 export type CategoryId =
   | "basics"
@@ -59,9 +79,9 @@ const meterMode: PropDef = { key: "ac", label: "الوضع", type: "boolean", de
 
 // الثايرستور والترياك: توتر الحالة المارة، وتيار القدح الأدنى في الزناد، وتيار الإمساك.
 const thyristorProps: PropDef[] = [
-  { key: "threshold", label: "التوتر في الحالة المارة VT", type: "number", unit: "V", default: 0.7, min: 0 },
-  { key: "igt", label: "تيار القدح IGT", type: "number", unit: "A", default: 0.01, min: 0 },
-  { key: "ih", label: "تيار الإمساك IH", type: "number", unit: "A", default: 0.001, min: 0 },
+  { key: "threshold", label: "التوتر في الحالة المارة VT", type: "number", unit: "V", default: 0.7, ...NON_NEGATIVE },
+  { key: "igt", label: "تيار القدح IGT", type: "number", unit: "A", default: 0.01, ...POSITIVE },
+  { key: "ih", label: "تيار الإمساك IH", type: "number", unit: "A", default: 0.001, ...POSITIVE },
 ];
 
 const gate2: Terminal[] = [
@@ -92,7 +112,8 @@ export const CATALOG = {
       { name: "−", x: 2, y: 0 },
     ],
     box: { x: -40, y: -24, w: 80, h: 44 },
-    props: [{ key: "voltage", label: "الجهد", type: "number", unit: "V", default: 12, min: 0 }],
+    // بلا حد أدنى: 0 V مولد بلا قوة محركة، والقيمة السالبة تعكس القطبية (يختبرهما diodes.test و transistors.test).
+    props: [{ key: "voltage", label: "الجهد", type: "number", unit: "V", default: 12 }],
     mainProp: "voltage",
   }),
   resistor: def({
@@ -103,7 +124,7 @@ export const CATALOG = {
     prefix: "R",
     terminals: twoTerminal,
     box: twoBox,
-    props: [{ key: "resistance", label: "المقاومة", type: "number", unit: "Ω", default: 1000, min: 0 }],
+    props: [{ key: "resistance", label: "المقاومة", type: "number", unit: "Ω", default: 1000, ...POSITIVE }],
     mainProp: "resistance",
   }),
   rheostat: def({
@@ -114,7 +135,7 @@ export const CATALOG = {
     prefix: "Rh",
     terminals: twoTerminal,
     box: { x: -40, y: -20, w: 80, h: 40 },
-    props: [{ key: "resistance", label: "المقاومة", type: "number", unit: "Ω", default: 100, min: 0 }],
+    props: [{ key: "resistance", label: "المقاومة", type: "number", unit: "Ω", default: 100, ...POSITIVE }],
     mainProp: "resistance",
   }),
   switch: def({
@@ -146,8 +167,8 @@ export const CATALOG = {
     terminals: twoTerminal,
     box: twoBox,
     props: [
-      { key: "ratedVoltage", label: "الجهد الاسمي", type: "number", unit: "V", default: 12, min: 0 },
-      { key: "ratedPower", label: "الاستطاعة الاسمية", type: "number", unit: "W", default: 5, min: 0 },
+      { key: "ratedVoltage", label: "الجهد الاسمي", type: "number", unit: "V", default: 12, ...POSITIVE },
+      { key: "ratedPower", label: "الاستطاعة الاسمية", type: "number", unit: "W", default: 5, ...POSITIVE },
     ],
   }),
   ground: def({
@@ -314,7 +335,7 @@ export const CATALOG = {
     prefix: "C",
     terminals: twoTerminal,
     box: twoBox,
-    props: [{ key: "capacitance", label: "السعة", type: "number", unit: "F", default: 100e-6, min: 0 }],
+    props: [{ key: "capacitance", label: "السعة", type: "number", unit: "F", default: 100e-6, ...POSITIVE }],
     mainProp: "capacitance",
   }),
   inductor: def({
@@ -325,7 +346,7 @@ export const CATALOG = {
     prefix: "L",
     terminals: twoTerminal,
     box: twoBox,
-    props: [{ key: "inductance", label: "الذاتية", type: "number", unit: "H", default: 10e-3, min: 0 }],
+    props: [{ key: "inductance", label: "الذاتية", type: "number", unit: "H", default: 10e-3, ...POSITIVE }],
     mainProp: "inductance",
   }),
   timer555: def({
@@ -361,8 +382,8 @@ export const CATALOG = {
     ],
     box: twoBox,
     props: [
-      { key: "threshold", label: "عتبة التوصيل", type: "number", unit: "V", default: 0.7, min: 0 },
-      { key: "maxCurrent", label: "أقصى شدة", type: "number", unit: "A", default: 1, min: 0 },
+      { key: "threshold", label: "عتبة التوصيل", type: "number", unit: "V", default: 0.7, ...NON_NEGATIVE },
+      { key: "maxCurrent", label: "أقصى شدة", type: "number", unit: "A", default: 1, ...POSITIVE },
     ],
   }),
   zener: def({
@@ -377,8 +398,8 @@ export const CATALOG = {
     ],
     box: twoBox,
     props: [
-      { key: "zenerVoltage", label: "جهد زينر", type: "number", unit: "V", default: 5.1, min: 0 },
-      { key: "threshold", label: "عتبة التوصيل المباشر", type: "number", unit: "V", default: 0.7, min: 0 },
+      { key: "zenerVoltage", label: "جهد زينر", type: "number", unit: "V", default: 5.1, ...POSITIVE },
+      { key: "threshold", label: "عتبة التوصيل المباشر", type: "number", unit: "V", default: 0.7, ...NON_NEGATIVE },
     ],
     mainProp: "zenerVoltage",
   }),
@@ -394,8 +415,8 @@ export const CATALOG = {
     ],
     box: { x: -40, y: -28, w: 80, h: 44 },
     props: [
-      { key: "threshold", label: "عتبة التوصيل", type: "number", unit: "V", default: 2, min: 0 },
-      { key: "ratedCurrent", label: "الشدة الاسمية", type: "number", unit: "A", default: 0.02, min: 0 },
+      { key: "threshold", label: "عتبة التوصيل", type: "number", unit: "V", default: 2, ...NON_NEGATIVE },
+      { key: "ratedCurrent", label: "الشدة الاسمية", type: "number", unit: "A", default: 0.02, ...POSITIVE },
     ],
   }),
   npn: def({
@@ -412,9 +433,9 @@ export const CATALOG = {
     box: { x: -40, y: -40, w: 72, h: 80 },
     props: [
       { key: "beta", label: "معامل التضخيم β", type: "number", unit: "", default: 100, min: 1 },
-      { key: "vbe", label: "VBE", type: "number", unit: "V", default: 0.7, min: 0 },
-      { key: "vceSat", label: "VCE في الإشباع", type: "number", unit: "V", default: 0.2, min: 0 },
-      { key: "maxCurrent", label: "أقصى IC", type: "number", unit: "A", default: 0.6, min: 0 },
+      { key: "vbe", label: "VBE", type: "number", unit: "V", default: 0.7, ...POSITIVE },
+      { key: "vceSat", label: "VCE في الإشباع", type: "number", unit: "V", default: 0.2, ...POSITIVE },
+      { key: "maxCurrent", label: "أقصى IC", type: "number", unit: "A", default: 0.6, ...POSITIVE },
     ],
     mainProp: "beta",
   }),
@@ -431,9 +452,9 @@ export const CATALOG = {
     ],
     box: { x: -40, y: -40, w: 72, h: 80 },
     props: [
-      { key: "vth", label: "عتبة VGS", type: "number", unit: "V", default: 2, min: 0 },
+      { key: "vth", label: "عتبة VGS", type: "number", unit: "V", default: 2, ...POSITIVE },
       { key: "rdsOn", label: "RDS في التوصيل", type: "number", unit: "Ω", default: 0.1, min: 0.001 },
-      { key: "maxCurrent", label: "أقصى ID", type: "number", unit: "A", default: 10, min: 0 },
+      { key: "maxCurrent", label: "أقصى ID", type: "number", unit: "A", default: 10, ...POSITIVE },
     ],
   }),
   thyristor: def({
@@ -474,8 +495,8 @@ export const CATALOG = {
     terminals: twoTerminal,
     box: twoBox,
     props: [
-      { key: "voltage", label: "القيمة المنتجة", type: "number", unit: "V", default: 12, min: 0 },
-      { key: "frequency", label: "التواتر", type: "number", unit: "Hz", default: 50, min: 0 },
+      { key: "voltage", label: "القيمة المنتجة", type: "number", unit: "V", default: 12, ...POSITIVE },
+      { key: "frequency", label: "التواتر", type: "number", unit: "Hz", default: 50, ...POSITIVE },
     ],
     mainProp: "voltage",
   }),
@@ -493,8 +514,10 @@ export const CATALOG = {
     ],
     box: twoBox,
     props: [
-      { key: "alpha", label: "زاوية القدح α", type: "number", unit: "°", default: 90, min: 0 },
-      { key: "width", label: "عرض النبضة", type: "number", unit: "°", default: 18, min: 0 },
+      // α = 0° مقبولة (قدح عند بداية النوبة)، و α ≥ 360° تكرار لزاوية أصغر.
+      { key: "alpha", label: "زاوية القدح α", type: "number", unit: "°", default: 90, min: 0, max: 360, maxExclusive: true },
+      // نبضة لا تتجاوز نصف دور، فلا تتداخل نبضتا النوبتين.
+      { key: "width", label: "عرض النبضة", type: "number", unit: "°", default: 18, ...POSITIVE, max: 180 },
       { key: "both", label: "النوبات", type: "boolean", default: false, on: "النوبتان (α و α + 180°)", off: "النوبة الموجبة فقط" },
     ],
     mainProp: "alpha",
@@ -513,12 +536,13 @@ export const CATALOG = {
     ],
     box: { x: -60, y: -44, w: 120, h: 88 },
     // نموذج كاب: المقادير مُرجَعة إلى الثانوي (Rs، Xs) وإلى الأولي (Rf، Xm). الممانعتان عند تواتر المولد.
+    // 0 مقبول في الأربعة: محول مثالي (يختبره transformer.test). في Rf و Xm يعني 0 أن الفرع غير موجود.
     props: [
-      { key: "ratio", label: "نسبة التحويل m", type: "number", unit: "", default: 0.1, min: 0 },
-      { key: "rs", label: "المقاومة المرجعة إلى الثانوي Rs", type: "number", unit: "Ω", default: 0.2, min: 0 },
-      { key: "xs", label: "ممانعة التسرب المرجعة إلى الثانوي Xs", type: "number", unit: "Ω", default: 0.3, min: 0 },
-      { key: "rf", label: "مقاومة الضياعات الحديدية Rf", type: "number", unit: "Ω", default: 20_000, min: 0 },
-      { key: "xm", label: "ممانعة التمغنط Xm", type: "number", unit: "Ω", default: 10_000, min: 0 },
+      { key: "ratio", label: "نسبة التحويل m", type: "number", unit: "", default: 0.1, ...POSITIVE },
+      { key: "rs", label: "المقاومة المرجعة إلى الثانوي Rs", type: "number", unit: "Ω", default: 0.2, ...NON_NEGATIVE },
+      { key: "xs", label: "ممانعة التسرب المرجعة إلى الثانوي Xs", type: "number", unit: "Ω", default: 0.3, ...NON_NEGATIVE },
+      { key: "rf", label: "مقاومة الضياعات الحديدية Rf", type: "number", unit: "Ω", default: 20_000, ...NON_NEGATIVE, hint: "0 = بلا ضياعات حديدية (Rf لانهائية، محول مثالي)." },
+      { key: "xm", label: "ممانعة التمغنط Xm", type: "number", unit: "Ω", default: 10_000, ...NON_NEGATIVE, hint: "0 = بلا تيار تمغنط (Xm لانهائية، محول مثالي)." },
     ],
     mainProp: "ratio",
   }),
@@ -536,8 +560,8 @@ export const CATALOG = {
     ],
     box: { x: -40, y: -72, w: 104, h: 144 },
     props: [
-      { key: "voltage", label: "الجهد البسيط", type: "number", unit: "V", default: 230, min: 0 },
-      { key: "frequency", label: "التواتر", type: "number", unit: "Hz", default: 50, min: 0 },
+      { key: "voltage", label: "الجهد البسيط", type: "number", unit: "V", default: 230, ...POSITIVE },
+      { key: "frequency", label: "التواتر", type: "number", unit: "Hz", default: 50, ...POSITIVE },
     ],
     mainProp: "voltage",
   }),
@@ -565,7 +589,7 @@ export const CATALOG = {
     prefix: "CLK",
     terminals: [{ name: "S", x: 2, y: 0 }],
     box: { x: -28, y: -16, w: 68, h: 32 },
-    props: [{ key: "frequency", label: "التواتر", type: "number", unit: "Hz", default: 1, min: 0 }],
+    props: [{ key: "frequency", label: "التواتر", type: "number", unit: "Hz", default: 1, ...POSITIVE }],
     mainProp: "frequency",
   }),
   t_flipflop: def({
@@ -613,7 +637,7 @@ export const CATALOG = {
     ],
     box: { x: -60, y: -32, w: 120, h: 64 },
     props: [
-      { key: "ratedVoltage", label: "توتر الوشيعة الاسمي", type: "number", unit: "V", default: 12, min: 0 },
+      { key: "ratedVoltage", label: "توتر الوشيعة الاسمي", type: "number", unit: "V", default: 12, ...POSITIVE },
       { key: "coilResistance", label: "مقاومة الوشيعة", type: "number", unit: "Ω", default: 400, min: 1 },
     ],
   }),
@@ -645,10 +669,10 @@ export const CATALOG = {
     ],
     box: { x: -60, y: -36, w: 120, h: 72 },
     props: [
-      { key: "ledThreshold", label: "عتبة الثنائي الضوئي", type: "number", unit: "V", default: 1.2, min: 0 },
-      { key: "ift", label: "شدة القدح IFT", type: "number", unit: "A", default: 0.01, min: 0 },
-      { key: "threshold", label: "توتر الترياك المار VT", type: "number", unit: "V", default: 0.7, min: 0 },
-      { key: "ih", label: "تيار الإمساك IH", type: "number", unit: "A", default: 0.001, min: 0 },
+      { key: "ledThreshold", label: "عتبة الثنائي الضوئي", type: "number", unit: "V", default: 1.2, ...NON_NEGATIVE },
+      { key: "ift", label: "شدة القدح IFT", type: "number", unit: "A", default: 0.01, ...POSITIVE },
+      { key: "threshold", label: "توتر الترياك المار VT", type: "number", unit: "V", default: 0.7, ...NON_NEGATIVE },
+      { key: "ih", label: "تيار الإمساك IH", type: "number", unit: "A", default: 0.001, ...POSITIVE },
     ],
   }),
   darlington: def({
@@ -666,9 +690,9 @@ export const CATALOG = {
     props: [
       { key: "beta1", label: "β1", type: "number", unit: "", default: 100, min: 1 },
       { key: "beta2", label: "β2", type: "number", unit: "", default: 100, min: 1 },
-      { key: "vbe", label: "VBE لكل ترانزستور", type: "number", unit: "V", default: 0.7, min: 0 },
-      { key: "vceSat", label: "VCE في الإشباع", type: "number", unit: "V", default: 0.9, min: 0 },
-      { key: "maxCurrent", label: "أقصى IC", type: "number", unit: "A", default: 5, min: 0 },
+      { key: "vbe", label: "VBE لكل ترانزستور", type: "number", unit: "V", default: 0.7, ...POSITIVE },
+      { key: "vceSat", label: "VCE في الإشباع", type: "number", unit: "V", default: 0.9, ...POSITIVE },
+      { key: "maxCurrent", label: "أقصى IC", type: "number", unit: "A", default: 5, ...POSITIVE },
     ],
   }),
   inductive_sensor: def({

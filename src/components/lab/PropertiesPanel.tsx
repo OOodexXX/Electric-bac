@@ -4,6 +4,7 @@ import { useState } from "react";
 import { getDef, type PropDef } from "@/lib/circuit/catalog";
 import type { CircuitComponent, PropValue } from "@/lib/circuit/model";
 import type { ComponentResult } from "@/lib/circuit/simulate";
+import { checkNumber } from "@/lib/circuit/props";
 import { MODE_LABELS } from "@/lib/circuit/switching";
 import { BidiText } from "@/components/BidiText";
 import { formatSI, parseSI } from "@/lib/circuit/units";
@@ -236,7 +237,9 @@ function PropField({ def, value, onChange }: { def: PropDef; value: PropValue; o
   const commit = () => {
     const parsed = parseSI(text, def.unit);
     if (parsed === null) return setError("قيمة غير صالحة. مثال: 4.7k أو 100u");
-    if (def.min !== undefined && parsed <= def.min) return setError("يجب أن تكون القيمة أكبر من الصفر.");
+    // الحدود نفسها التي يطبقها المحرك وقراءة الملفات (props.ts).
+    const problem = checkNumber(def, parsed);
+    if (problem) return setError(problem);
     setError(null);
     onChange(parsed);
     setText(formatSI(parsed, def.unit));
@@ -257,6 +260,11 @@ function PropField({ def, value, onChange }: { def: PropDef; value: PropValue; o
         className={`rounded-md border px-2 py-1.5 text-start text-sm ${error ? "border-warn" : "border-line focus:border-electric"} outline-none`}
       />
       {error && <span className="text-xs text-warn">{error}</span>}
+      {def.hint && (
+        <span className="text-xs text-muted">
+          <BidiText text={def.hint} />
+        </span>
+      )}
     </label>
   );
 }

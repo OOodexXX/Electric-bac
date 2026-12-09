@@ -1,5 +1,6 @@
 import { getDef, type ComponentKind } from "./catalog";
 import { computeNets, pointKey, terminalPoints, type Circuit, type CircuitComponent, type Point } from "./model";
+import { invalidPropsIssue } from "./props";
 import type { ComponentResult, Issue } from "./simulate";
 
 // محرك المنطق: توافقي (بوابات) وتعاقبي (قلابات، عدادات، سجلات) مع الزمن.
@@ -154,6 +155,9 @@ export function simulateLogic(
 ): LogicResult {
   const errors: Issue[] = [];
   const warnings: Issue[] = [];
+  // تواتر ساعة غير صالح (0 أو سالب) لا يصل إلى الحساب.
+  const invalid = invalidPropsIssue(circuit);
+  if (invalid) return { ok: false, errors: [invalid], warnings };
 
   const nets = computeNets(circuit);
   const netOf = (p: Point) => nets.netOf(p);

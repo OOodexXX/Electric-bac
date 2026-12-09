@@ -1,6 +1,7 @@
 import { getDef } from "./catalog";
 import { pointKey, terminalPoints, type Circuit, type CircuitComponent, type Point } from "./model";
 import type { LogicValue } from "./logic";
+import { invalidPropsIssue } from "./props";
 import {
   CONTROL_PIN,
   SWITCHING,
@@ -46,6 +47,7 @@ const ZERO_CURRENT = 1e-9; // A: أقل من 1 nA يُعتبر صفرًا (بق�
 
 export type IssueCode =
   | "unsupported"
+  | "invalid-prop"
   | "short"
   | "no-source"
   | "shorted-component"
@@ -325,6 +327,9 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
     });
     return { ok: false, errors, warnings };
   }
+  // قيمة خارج حدودها (مقاومة 0 Ω، تواتر سالب...) لا تصل إلى الحساب.
+  const invalid = invalidPropsIssue(circuit);
+  if (invalid) return { ok: false, errors: [invalid], warnings };
 
   // ---------- العقد: كل نقطة هي طرف سلك أو طرف عنصر ----------
   const index = new Map<string, number>();
