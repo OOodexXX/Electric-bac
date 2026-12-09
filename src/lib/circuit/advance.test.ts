@@ -178,5 +178,38 @@ describe("advanceSimulation", () => {
     const next = advanceSimulation(shorted, START, TICK);
     expect(next.time).toBe(0);
     expect(next.dt).toBe(0);
+    expect(next.limited).toBe(false);
+  });
+});
+
+describe("advanceSimulation with a time budget", () => {
+  // ساعة مزيفة: كل قراءة تتقدم 10 ms، فكأن كل خطوة تستغرق 10 ms.
+  const fakeClock = () => {
+    let t = 0;
+    return () => (t += 10);
+  };
+
+  it("stops when the computation runs out of time, without stretching the step", () => {
+    // 1 ms من الزمن المحاكى تكفيها 50 خطوة (20 µs)، لكن الحد 25 ms لا يتسع إلا لثلاث.
+    const next = advanceSimulation(rc, START, 1e-3, undefined, { ms: 25, now: fakeClock() });
+    expect(next.limited).toBe(true);
+    expect(next.dt).toBeLessThanOrEqual(maxStepFor(rc));
+    expect(next.time).toBeCloseTo(3 * next.dt, 12);
+    expect(next.dc.time).toBeCloseTo(next.time, 12);
+    // بلا حد: يبلغ الزمن المطلوب كله.
+    expect(advanceSimulation(rc, START, 1e-3)).toMatchObject({ time: 1e-3, limited: false });
+  });
+
+  it("always takes the first step, so time advances even on a slow device", () => {
+    for (const c of [rc, counter(false), counter(true)]) {
+      const next = advanceSimulation(c, START, 1e-3, undefined, { ms: 0, now: fakeClock() });
+      expect(next.time).toBeGreaterThan(0);
+      expect(next.limited).toBe(true);
+    }
+  });
+
+  it("changes nothing when the budget is enough", () => {
+    const next = advanceSimulation(rc, START, 1e-3, undefined, { ms: 1e9, now: fakeClock() });
+    expect(next).toMatchObject({ time: 1e-3, limited: false });
   });
 });

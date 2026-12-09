@@ -24,11 +24,12 @@ import {
   type LogicState,
   type LogicValue,
 } from "@/lib/circuit/logic";
-import { acFrequency, advanceSimulation, isDynamic, type Advance } from "@/lib/circuit/advance";
+import { acFrequency, advanceSimulation, isDynamic, type Advance, type Budget } from "@/lib/circuit/advance";
 import { SWITCHING } from "@/lib/circuit/switching";
 import { isMixedCircuit, runCircuit } from "@/lib/circuit/run";
 import { EMPTY_DC_STATE, type ComponentResult, type DcState, type Issue } from "@/lib/circuit/simulate";
-import { parseCircuit, serializeCircuit, STORAGE_KEY } from "@/lib/circuit/storage";
+import { CIRCUIT_LIMITS, readCircuit, REJECTED_KEY, serializeCircuit, STORAGE_KEY, TOO_LARGE } from "@/lib/circuit/storage";
+import { BidiText } from "@/components/BidiText";
 import { formatSI } from "@/lib/circuit/units";
 import { FlowControls, FlowLayer, maxCurrent, TARGET_SPEED, type FlowMode } from "./CurrentFlow";
 import {
@@ -87,6 +88,18 @@ const TEMPLATE_KEY = "kahraba.lab.template";
 // القالب يُفتح نسخةً: الطالب يعدّل نسخته فقط، والقالب الأصلي لا يتغير.
 const copyOf = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
+// تنزيل نص ملفًا على جهاز الطالب.
+function downloadText(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 // عنصر منسوخ (Ctrl+C أو «نسخ» في قائمة الزر الأيمن). at = موضع آخر لصق، ليُزاح اللصق التالي عنه.
 type Clip = { kind: ComponentKind; rotation: Rotation; props: Record<string, PropValue>; at: Point };
 // قائمة الزر الأيمن: على عنصر، على سلك، أو على مساحة فارغة (at = نقطة الشبكة تحت المؤشر).
@@ -121,18 +134,30 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   const [clipboard, setClipboard] = useState<Clip | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // دارة محفوظة في المتصفح رفضها الفحص (تالفة، أو من نسخة أحدث): سبب الرفض ونصها، لتنزيله.
+  const [rejected, setRejected] = useState<{ error: string; text: string } | null>(null);
 
   // تحميل الدارة المحفوظة في المتصفح، ثم الحفظ بعد كل تعديل.
   // رابط مثل /lab?template=rs-latch (من صفحة درس) يفتح القالب فوق الدارة المحفوظة، ويمكن التراجع عنه.
   useEffect(() => {
     let template: string | null = null;
+    let refused: { error: string; text: string } | null = null;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      const parsed = saved ? parseCircuit(saved) : null;
-      if (parsed) dispatch({ type: "load", circuit: parsed });
+      const read = saved ? readCircuit(saved) : null;
+      if (read?.ok) dispatch({ type: "load", circuit: read.circuit });
+      else if (read && saved) refused = { error: read.error, text: saved };
       template = localStorage.getItem(TEMPLATE_KEY);
     } catch {
       // التخزين غير متاح (نافذة خاصة مثلًا): نبدأ بلوحة فارغة.
+    }
+    if (refused) {
+      // الحفظ التلقائي سيكتب اللوحة الفارغة مكانها: نحتفظ بنسخة في المتصفح، ونعرضها للتنزيل.
+      try {
+        localStorage.setItem(REJECTED_KEY, refused.text);
+      } catch {
+        // التخزين ممتلئ: تبقى النسخة التي في الذاكرة لزر التنزيل.
+      }
     }
     const requested = new URLSearchParams(window.location.search).get("template");
     const fromLink = requested ? getTemplate(requested) : undefined;
@@ -143,6 +168,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage والرابط متاحان في المتصفح فقط
     setActiveTemplate(template && getTemplate(template) ? template : null);
+    setRejected(refused);
     setLoaded(true);
   }, []);
 
@@ -274,12 +300,13 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
   useEffect(() => {
     latest.current = { live, logicState, simTime, dcState };
   });
-  const advanceTo = useCallback((target: number): Advance => {
+  const advanceTo = useCallback((target: number, budget?: Budget): Advance => {
     const { live: c, logicState: logic, simTime: time, dcState: dc } = latest.current;
     const hasScope = c.components.some((x) => x.kind === "oscilloscope");
     const scope: ScopeSample[] = [];
     // الراسم يسجل كل خطوة جزئية (حول لحظة القدح أو الإطفاء) حتى تظهر القفزات بدقة.
-    const next = advanceSimulation(c, { dc, logic, time }, target, hasScope ? (t, components) => scope.push(scopeSample(c, t, components)) : undefined);
+    const observe = hasScope ? (t: number, components: Record<string, ComponentResult>) => scope.push(scopeSample(c, t, components)) : undefined;
+    const next = advanceSimulation(c, { dc, logic, time }, target, observe, budget);
     latest.current = { ...latest.current, dcState: next.dc, logicState: next.logic, simTime: next.time };
     setDcState(next.dc);
     setLogicState(next.logic);
@@ -295,7 +322,8 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     const TICK = 0.05;
     const id = window.setInterval(() => {
       const from = latest.current.simTime;
-      const next = advanceTo(from + TICK * timeScale);
+      // 30 ms من كل نبضة (50 ms) للحساب على الأكثر، والباقي للرسم: دارة ثقيلة تجري أبطأ ولا تجمّد الصفحة.
+      const next = advanceTo(from + TICK * timeScale, { ms: 30 });
       setActualScale(next.limited ? (next.time - from) / TICK : null);
     }, TICK * 1000);
     return () => window.clearInterval(id);
@@ -377,15 +405,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
 
   // الدارة محفوظة تلقائيًا في هذا المتصفح؛ «حفظ في ملف» يصدّرها لنقلها إلى جهاز آخر أو مشاركتها.
   const saveToFile = (): boolean => {
-    const blob = new Blob([serializeCircuit(circuit)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${activeTemplate ?? "dara"}.kahraba.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    downloadText(`${activeTemplate ?? "dara"}.kahraba.json`, serializeCircuit(circuit));
     return true;
   };
 
@@ -394,15 +414,16 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     return true;
   };
 
+  // الملف مدخل غير موثوق: يُفحص كله (readCircuit) قبل أن يمس دارة الطالب، ثم يُطلب التأكيد.
   const loadFromFile = async (file: File) => {
-    const parsed = parseCircuit(await file.text());
-    if (!parsed) {
-      window.alert("تعذّر فتح الملف: ليس دارة محفوظة من مختبر كهرباء باك، أو أنه تالف.");
+    const read = file.size > CIRCUIT_LIMITS.bytes ? { ok: false as const, error: TOO_LARGE } : readCircuit(await file.text());
+    if (!read.ok) {
+      window.alert(`تعذّر فتح «${file.name}»: ${read.error}`);
       return;
     }
     const empty = circuit.components.length + circuit.wires.length === 0;
     if (!empty && !window.confirm(`فتح «${file.name}» مكان الدارة الحالية؟ يمكنك الرجوع إلى دارتك بـ Ctrl+Z.`)) return;
-    dispatch({ type: "replace", circuit: parsed });
+    dispatch({ type: "replace", circuit: read.circuit });
     setActiveTemplate(null);
     setSelection(null);
     setPlacing(null);
@@ -770,6 +791,32 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
             resetSimulation();
           }}
         />
+
+        {rejected && (
+          <div role="alert" className="notice-warn mx-3 mt-3 px-3 py-2 text-sm text-ink">
+            <p className="font-semibold">تعذّر تحميل دارتك المحفوظة في هذا المتصفح، فبدأت اللوحة فارغة.</p>
+            <p className="mt-1">
+              السبب: <BidiText text={rejected.error} />
+            </p>
+            <p className="mt-1 text-muted">يمكنك تنزيل نسختها كما هي، لتحتفظ بها أو ترسلها إلى أستاذك.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="rounded-md border border-line bg-white px-2.5 py-1.5 text-sm hover:border-electric"
+                onClick={() => downloadText("dara-marfouda.kahraba.json", rejected.text)}
+              >
+                تنزيل النسخة
+              </button>
+              <button
+                type="button"
+                className="rounded-md border border-line bg-white px-2.5 py-1.5 text-sm hover:border-electric"
+                onClick={() => setRejected(null)}
+              >
+                إغلاق
+              </button>
+            </div>
+          </div>
+        )}
 
         <div dir="ltr" className="relative h-[60vh] min-h-80 flex-1 lg:h-auto">
           {placing && (

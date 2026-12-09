@@ -44,6 +44,10 @@ export const GATE_DRIVER_RESISTANCE = 100; // Ω
 // مجال التغذية في وثيقة الصانع.
 const TIMER_SUPPLY_RANGE = [4.5, 16] as const; // V
 const ZERO_CURRENT = 1e-9; // A: أقل من 1 nA يُعتبر صفرًا (بقايا التقريب الحسابي).
+// أكبر عدد من المجاهيل (جهود العقد وتيارات المولدات) يحله المحرك. الحل بمصفوفة كاملة: ذاكرتها تكبر مع
+// مربع هذا العدد، وكل عنصر غير خطي يضيف حلولًا. دارة أكبر (ملف مستورد متعمد مثلًا) كانت ستجمّد الصفحة
+// أو تستهلك ذاكرتها. أكبر قالب فيه نحو 60 مجهولًا.
+export const MAX_UNKNOWNS = 600;
 
 export type IssueCode =
   | "unsupported"
@@ -69,7 +73,8 @@ export type IssueCode =
   | "transistor-overload"
   | "relay-overload"
   | "control-floating"
-  | "transformer-dc";
+  | "transformer-dc"
+  | "too-large";
 export type Issue = { code: IssueCode; message: string; componentIds: string[] };
 
 export type Reading = { value: number; unit: string; text: string };
@@ -379,6 +384,16 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
     }
     return [{ comp: s, plus: t[0], minus: t[1], voltage: () => (s.kind === "ac_source" ? sine(s, 0) : (s.props.voltage as number)) }];
   });
+  // المجاهيل: جهود العقد (عدا المرجع)، ثم تيار كل مولد، ثم تيار الثانوي المثالي لكل محول.
+  const size = (n > 0 ? n - 1 : 0) + branches.length + transformers.length;
+  if (size > MAX_UNKNOWNS) {
+    errors.push({
+      code: "too-large",
+      message: `الدارة أكبر مما يستطيع المختبر حسابه: في معادلاتها ${size} مجهولًا (جهد كل نقطة توصيل وتيار كل مولد)، والحد ${MAX_UNKNOWNS}. احذف ما لا تحتاجه، أو قسّمها إلى دارات أصغر.`,
+      componentIds: [],
+    });
+    return { ok: false, errors, warnings };
+  }
   // مولد نبضات القدح: منبع 5 V عبر 100 Ω بين G و K، فعّال من الزاوية α (طور المولد المتناوب الأول،
   // الذي يبدأ بـ 0 عند t = 0) لعرض width، و α + 180° أيضًا إن اخترنا النوبتين. بدون مولد متناوب لا نبضات.
   const acPhaseSource = sources.find((s) => isAc(s) && (s.props.frequency as number) > 0);
@@ -461,8 +476,6 @@ export function simulate(circuit: Circuit, transient?: TransientOptions, bridge?
   // ---------- بناء المصفوفة وحلها ----------
   // latch: حالة قلاب كل مؤقت، وهي تحدد المخرج والترانزستور المفرّغ.
   const col = (node: number) => (node === reference ? -1 : node < reference ? node : node - 1);
-  // المجاهيل: جهود العقد، ثم تيار كل مولد، ثم تيار الثانوي المثالي لكل محول.
-  const size = (n > 0 ? n - 1 : 0) + branches.length + transformers.length;
   const xfColumn = (c: CircuitComponent) => n - 1 + branches.length + transformers.indexOf(c);
 
   // نموذج كاب للمحول: ثانوي مثالي u = m × u1، يليه Rs و Xs على التسلسل، وفي الأولي Rf ∥ Xm (الضياعات

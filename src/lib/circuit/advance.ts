@@ -7,8 +7,9 @@ import { stepTransient, type ComponentResult, type DcState } from "./simulate";
 
 // مرور الزمن في المختبر: المحرك يتقدم من زمن إلى آخر بخطوات لا تتجاوز أبدًا الخطوة القصوى التي
 // تفرضها الدارة (docs/development-roadmap.md، EB-002). إذا احتاج التقدم المطلوب خطوات أكثر من
-// MAX_STEPS_PER_TICK، يتوقف المحرك عند ما حسبه فعلًا: الزمن المعروض هو الزمن المحسوب، والمحاكاة
-// تجري أبطأ من السرعة المطلوبة بدل أن تكبر الخطوة بصمت فتفقد دقتها.
+// MAX_STEPS_PER_TICK، أو استغرق حسابها أكثر من حد الزمن (Budget)، يتوقف المحرك عند ما حسبه فعلًا:
+// الزمن المعروض هو الزمن المحسوب، والمحاكاة تجري أبطأ من السرعة المطلوبة بدل أن تكبر الخطوة بصمت
+// فتفقد دقتها، أو تتجمد الصفحة.
 
 // أكثر عدد من الخطوات في كل نبضة من مؤقت المحرر (كل 50 ms)، حتى لا تتجمد الصفحة.
 export const MAX_STEPS_PER_TICK = 400;
@@ -63,27 +64,38 @@ export function planSteps(from: number, target: number, maxDt: number, maxSteps 
 // حالة المحاكاة الجارية: حالة الجزء الكهربائي، وذاكرة الجزء المنطقي، والزمن الذي حُسب فعلًا.
 export type SimClock = { dc: DcState; logic: LogicState; time: number };
 export type Advance = SimClock & {
-  // لم يبلغ المحرك الزمن المطلوب (حد الخطوات في النبضة الواحدة).
+  // لم يبلغ المحرك الزمن المطلوب (حد الخطوات أو حد زمن الحساب في النبضة الواحدة).
   limited: boolean;
   // طول الخطوة الذي أُعطي للمحرك (0 إن لم تُنفذ أي خطوة). لا يتجاوز أبدًا maxStepFor.
   dt: number;
 };
 // يُستدعى بعد كل خطوة مقبولة (وكل خطوة جزئية حول قدح أو انقلاب)، لراسم الاهتزاز مثلًا.
 export type Observe = (time: number, components: Record<string, ComponentResult>) => void;
+// حد زمن الحساب (ms على ساعة الجهاز). دارة ثقيلة يتوقف حسابها عنده، فتبقى الصفحة تستجيب وتجري
+// المحاكاة أبطأ (limited) بدل أن تتجمد. الخطوة الأولى تُحسب دائمًا، حتى يتقدم الزمن.
+// now للاختبارات (ساعة مزيفة).
+export type Budget = { ms: number; now?: () => number };
 
 // يتقدم بالدارة من start.time نحو target. عند خطأ في خطوة يتوقف عند آخر خطوة صحيحة:
 // الزمن المعروض لا يتجاوز أبدًا ما حسبه المحرك فعلًا.
-export function advanceSimulation(circuit: Circuit, start: SimClock, target: number, observe?: Observe): Advance {
+export function advanceSimulation(circuit: Circuit, start: SimClock, target: number, observe?: Observe, budget?: Budget): Advance {
   const plan = planSteps(start.time, target, maxStepFor(circuit));
   const timeAt = (i: number) => (i === plan.steps ? plan.end : start.time + i * plan.dt);
   let { dc, logic } = start;
   let time = start.time;
-  const done = () => ({ dc, logic, time, limited: plan.limited, dt: time > start.time ? plan.dt : 0 });
+  const now = budget?.now ?? (() => performance.now());
+  const began = budget ? now() : 0;
+  let outOfTime = false;
+  const mayStep = (i: number) => {
+    if (budget && i > 1 && now() - began > budget.ms) outOfTime = true;
+    return !outOfTime;
+  };
+  const done = () => ({ dc, logic, time, limited: plan.limited || outOfTime, dt: time > start.time ? plan.dt : 0 });
 
   if (isMixedCircuit(circuit)) {
     // الحالة المختلطة تحمل أيضًا آخر مستويات الجسر، وهي التخمين الأول للخطوة التالية.
     let state: MixedState = { dc, logic };
-    for (let i = 1; i <= plan.steps; i++) {
+    for (let i = 1; i <= plan.steps && mayStep(i); i++) {
       const t = timeAt(i);
       const r = simulateMixed(circuit, state, t, plan.dt);
       if (!r.ok) break;
@@ -96,7 +108,7 @@ export function advanceSimulation(circuit: Circuit, start: SimClock, target: num
   }
 
   if (circuit.components.some((x) => isDynamic(x.kind))) {
-    for (let i = 1; i <= plan.steps; i++) {
+    for (let i = 1; i <= plan.steps && mayStep(i); i++) {
       const t = timeAt(i);
       // stepTransient يحدد داخل الخطوة لحظة انقلاب قلاب NE555 أو قدح ثايرستور بدقة، ويعطي
       // كل خطوة جزئية للمراقب حتى تظهر القفزات بدقة على الراسم.
@@ -108,7 +120,7 @@ export function advanceSimulation(circuit: Circuit, start: SimClock, target: num
     return done();
   }
 
-  for (let i = 1; i <= plan.steps; i++) {
+  for (let i = 1; i <= plan.steps && mayStep(i); i++) {
     const t = timeAt(i);
     const r = simulateLogic(circuit, logic, t);
     if (!r.ok) break;

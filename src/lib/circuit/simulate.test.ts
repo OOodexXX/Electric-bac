@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { ComponentKind } from "./catalog";
+import { defaultProps, type ComponentKind } from "./catalog";
 import { addComponent, addWire, emptyCircuit, rotateComponent, setProp, terminalPoints, type Circuit, type Point } from "./model";
-import { CONDUCTOR_RESISTANCE, EMPTY_DC_STATE, simulate, solveLinear, type DcState, type SimulationOk } from "./simulate";
+import { CONDUCTOR_RESISTANCE, EMPTY_DC_STATE, MAX_UNKNOWNS, simulate, solveLinear, type DcState, type SimulationOk } from "./simulate";
 
 // أداة صغيرة لبناء الدارات في الاختبارات.
 function build() {
@@ -356,5 +356,39 @@ describe("simulate: capacitor and inductor over time", () => {
     const { b, x } = rcLoop("inductor", 100, { inductance: 1 }); // τ = L/R = 10 ms
     const r = stepUntil(b.circuit, 0.01, 1e-5);
     expect(Math.abs(r.components[x].current)).toBeCloseTo(0.12 * (1 - Math.exp(-1)), 3);
+  });
+});
+
+describe("circuit size limit", () => {
+  // سلسلة من n مقاومة بينها أسلاك قصيرة: 2n نقطة توصيل (تُبنى مباشرة، كما في ملف مستورد).
+  const chain = (n: number): Circuit => ({
+    version: 1,
+    nextId: 2 * n + 1,
+    components: Array.from({ length: n }, (_, i) => ({
+      id: `c${i + 1}`,
+      kind: "resistor" as const,
+      label: `R${i + 1}`,
+      x: 6 * i,
+      y: 0,
+      rotation: 0 as const,
+      props: defaultProps("resistor"),
+    })),
+    wires: Array.from({ length: n - 1 }, (_, i) => ({ id: `w${n + i + 1}`, a: { x: 6 * i + 2, y: 0 }, b: { x: 6 * i + 4, y: 0 } })),
+  });
+
+  it("refuses a circuit too large to solve, quickly and with a clear message", () => {
+    const start = performance.now();
+    const r = simulate(chain(MAX_UNKNOWNS)); // 1200 نقطة
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors.map((e) => e.code)).toEqual(["too-large"]);
+    expect(r.errors[0].message).toContain(`1199 مجهولًا`);
+    expect(r.errors[0].message).toContain(`والحد ${MAX_UNKNOWNS}`);
+  });
+
+  it("still solves a circuit just under the limit", () => {
+    const r = simulate(chain(MAX_UNKNOWNS / 2)); // 600 نقطة، أي 599 مجهولًا
+    expect(r.ok).toBe(true);
   });
 });
