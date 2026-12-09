@@ -21,14 +21,13 @@ import {
   clockFrequencies,
   EMPTY_LOGIC_STATE,
   nextClockEdge,
-  simulateLogic,
   type LogicState,
   type LogicValue,
 } from "@/lib/circuit/logic";
-import { simulateMixed, type MixedState } from "@/lib/circuit/mixed";
+import { acFrequency, advanceSimulation, isDynamic, type Advance } from "@/lib/circuit/advance";
 import { SWITCHING } from "@/lib/circuit/switching";
 import { isMixedCircuit, runCircuit } from "@/lib/circuit/run";
-import { EMPTY_DC_STATE, stepTransient, type ComponentResult, type DcState, type Issue } from "@/lib/circuit/simulate";
+import { EMPTY_DC_STATE, type ComponentResult, type DcState, type Issue } from "@/lib/circuit/simulate";
 import { parseCircuit, serializeCircuit, STORAGE_KEY } from "@/lib/circuit/storage";
 import { formatSI } from "@/lib/circuit/units";
 import { FlowControls, FlowLayer, maxCurrent, TARGET_SPEED, type FlowMode } from "./CurrentFlow";
@@ -56,23 +55,6 @@ import { ContextMenu, type MenuItem } from "./ContextMenu";
 
 type Tool = "select" | "wire";
 
-// عناصر لها حالة تتغير مع الزمن، فتجري دارتها مع الزمن بدل حل واحد.
-// (راسم الاهتزاز يعرض الإشارة مع الزمن، فيجري الزمن معه حتى في دارة ثابتة.)
-const isDynamic = (kind: ComponentKind) =>
-  kind === "capacitor" || kind === "inductor" || kind === "timer555" || kind === "ac_source" || kind === "three_phase_source" || kind === "oscilloscope";
-
-// أعلى تواتر لمولد متناوب في الدارة (0 إن لم يوجد).
-const acFrequency = (c: Circuit) =>
-  Math.max(0, ...c.components.filter((x) => x.kind === "ac_source" || x.kind === "three_phase_source").map((x) => x.props.frequency as number));
-// أطول خطوة زمنية: 1 ms، و 200 خطوة على الأقل في كل دور للمولد المتناوب. مع مكثفة أو وشيعة في المتناوب:
-// 1000 خطوة، لأن طريقة أويلر العكسية تضيف ضياعًا وهميًا يزيح الطور (cos φ يخطئ بـ 0.8 % عند T/200،
-// و 0.15 % عند T/1000). شبه المنحرف أدق لكنه يتذبذب بلا خمود في مكثفة موصولة مباشرة بخط.
-const maxStep = (c: Circuit) => {
-  const f = acFrequency(c);
-  if (f <= 0) return 1e-3;
-  const reactive = c.components.some((x) => x.kind === "capacitor" || x.kind === "inductor");
-  return Math.min(1e-3, 1 / ((reactive ? 1000 : 200) * f));
-};
 // نافذة الراسم والمنحنيات: دوران (أو أربعة) للمولد المتناوب، وإلا 10 s.
 const timeWindowOf = (c: Circuit, periods: number) => (acFrequency(c) > 0 ? periods / acFrequency(c) : 10);
 
@@ -286,72 +268,36 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     setSamples((h) => appendSample(h, { t: simTime, values }, timeWindow));
   }, [logic, signals, simTime, timeWindow]);
 
-  // مرور الزمن: نتقدم بخطوات صغيرة (ربع دورة لأسرع ساعة) حتى لا تفوتنا أي جبهة.
+  // مرور الزمن: advanceSimulation يتقدم بخطوات لا تتجاوز حدّها (ربع دورة أسرع ساعة، T/200 أو T/1000
+  // للمتناوب، 1 ms على الأكثر)، والزمن المعروض هو ما حسبه المحرك فعلًا.
   const latest = useRef({ live, logicState, simTime, dcState });
   useEffect(() => {
     latest.current = { live, logicState, simTime, dcState };
   });
-  const advanceTo = useCallback((target: number) => {
-    const { live: c, logicState: start, simTime: from, dcState: dcStart } = latest.current;
+  const advanceTo = useCallback((target: number): Advance => {
+    const { live: c, logicState: logic, simTime: time, dcState: dc } = latest.current;
     const hasScope = c.components.some((x) => x.kind === "oscilloscope");
     const scope: ScopeSample[] = [];
-    if (isMixedCircuit(c)) {
-      // خطوات من 1 ms على الأكثر، وأقصر من ربع دورة أسرع ساعة منطقية حتى لا تفوتنا جبهة.
-      const f = clockFrequencies(c);
-      const maxDt = Math.min(maxStep(c), f.length ? 1 / (4 * Math.max(...f)) : 1e-3);
-      const n = Math.min(400, Math.max(1, Math.ceil((target - from) / maxDt)));
-      const dt = (target - from) / n;
-      let state: MixedState = { dc: dcStart, logic: start };
-      for (let i = 1; i <= n; i++) {
-        const r = simulateMixed(c, state, from + i * dt, dt);
-        if (!r.ok) break;
-        state = r.state;
-        if (hasScope) scope.push(scopeSample(c, from + i * dt, r.components));
-      }
-      latest.current = { ...latest.current, dcState: state.dc, logicState: state.logic, simTime: target };
-      setDcState(state.dc);
-      setLogicState(state.logic);
-      setSimTime(target);
-      if (hasScope) setScopeSamples((h) => appendScopeSamples(h, scope, timeWindowOf(c, 2)));
-      return;
-    }
-    if (c.components.some((x) => isDynamic(x.kind))) {
-      // خطوات من 1 ms على الأكثر (أويلر العكسية)، و T/200 للمولد المتناوب، حتى 400 خطوة لكل نبضة مؤقت.
-      // stepTransient يحدد داخل الخطوة لحظة انقلاب قلاب NE555 بدقة.
-      const n = Math.min(400, Math.max(1, Math.ceil((target - from) / maxStep(c))));
-      const dt = (target - from) / n;
-      let state = dcStart;
-      for (let i = 1; i <= n; i++) {
-        // الراسم يسجل كل خطوة جزئية (حول لحظة القدح أو الإطفاء) حتى تظهر القفزات بدقة.
-        const r = stepTransient(c, state, dt, undefined, 32, hasScope ? (sub) => scope.push(scopeSample(c, sub.state.time ?? from + i * dt, sub.components)) : undefined);
-        if (!r.ok) break;
-        state = r.state;
-      }
-      latest.current = { ...latest.current, dcState: state, simTime: target };
-      setDcState(state);
-      setSimTime(target);
-      if (hasScope) setScopeSamples((h) => appendScopeSamples(h, scope, timeWindowOf(c, 2)));
-      return;
-    }
-    const f = clockFrequencies(c);
-    const step = f.length ? 1 / (4 * Math.max(...f)) : target - from;
-    let t = from;
-    let state = start;
-    for (let i = 0; i < 400 && t < target - 1e-12; i++) {
-      t = Math.min(target, t + step);
-      const r = simulateLogic(c, state, t);
-      if (!r.ok) break;
-      state = r.state;
-    }
-    latest.current = { ...latest.current, logicState: state, simTime: t };
-    setLogicState(state);
-    setSimTime(t);
+    // الراسم يسجل كل خطوة جزئية (حول لحظة القدح أو الإطفاء) حتى تظهر القفزات بدقة.
+    const next = advanceSimulation(c, { dc, logic, time }, target, hasScope ? (t, components) => scope.push(scopeSample(c, t, components)) : undefined);
+    latest.current = { ...latest.current, dcState: next.dc, logicState: next.logic, simTime: next.time };
+    setDcState(next.dc);
+    setLogicState(next.logic);
+    setSimTime(next.time);
+    if (hasScope) setScopeSamples((h) => appendScopeSamples(h, scope, timeWindowOf(c, 2)));
+    return next;
   }, []);
 
+  // السرعة الفعلية للزمن المحاكى عندما يعجز المحرك عن بلوغ السرعة المطلوبة دون تكبير الخطوة (وإلا null).
+  const [actualScale, setActualScale] = useState<number | null>(null);
   useEffect(() => {
     if (!running || !(isLogic || isTransient) || paused) return;
     const TICK = 0.05;
-    const id = window.setInterval(() => advanceTo(latest.current.simTime + TICK * timeScale), TICK * 1000);
+    const id = window.setInterval(() => {
+      const from = latest.current.simTime;
+      const next = advanceTo(from + TICK * timeScale);
+      setActualScale(next.limited ? (next.time - from) / TICK : null);
+    }, TICK * 1000);
     return () => window.clearInterval(id);
   }, [running, isLogic, isTransient, paused, timeScale, advanceTo]);
 
@@ -706,6 +652,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
     setAnalogSamples([]);
     setScopeSamples([]);
     setPaused(false);
+    setActualScale(null);
   };
 
   const openTemplate = (slug: string) => {
@@ -971,6 +918,7 @@ export function CircuitEditor({ lessons }: { lessons: Record<string, LessonLink>
               }}
               timeScale={timeScale}
               setTimeScale={setTimeScale}
+              actualScale={paused ? null : actualScale}
             />
           )}
           {dc && (

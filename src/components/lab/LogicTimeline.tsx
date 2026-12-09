@@ -158,6 +158,7 @@ export function LogicControls({
   setTimeScale,
   showLegend = true,
   side = "right",
+  actualScale = null,
 }: {
   showLegend?: boolean;
   side?: "right" | "left";
@@ -168,8 +169,11 @@ export function LogicControls({
   onStep: () => void;
   timeScale: number;
   setTimeScale: (s: number) => void;
+  // السرعة التي يجري بها الزمن فعلًا حين تمنع الخطوة الزمنية القصوى بلوغ السرعة المطلوبة (وإلا null).
+  actualScale?: number | null;
 }) {
   const btn = "rounded-md border border-line bg-white px-2 py-1 hover:border-electric disabled:cursor-not-allowed disabled:opacity-40";
+  const scaleText = (s: number) => `×${s >= 0.01 ? s.toFixed(2) : s.toExponential(0)}`;
   return (
     <FloatingPanel
       side={side}
@@ -199,7 +203,7 @@ export function LogicControls({
       <label className="mt-2 flex items-center justify-between gap-2">
         <span>سرعة الزمن</span>
         <span dir="ltr" className="font-mono">
-          ×{timeScale >= 0.01 ? timeScale.toFixed(2) : timeScale.toExponential(0)}
+          {scaleText(timeScale)}
         </span>
       </label>
       <input
@@ -213,6 +217,15 @@ export function LogicControls({
         aria-label="سرعة الزمن"
       />
       <p className="mt-1 text-muted">أبطئ الزمن لرؤية الساعات ذات التواتر العالي.</p>
+      {actualScale !== null && (
+        <p className="mt-1 rounded bg-warn-soft px-1.5 py-1 text-ink">
+          السرعة الفعلية{" "}
+          <span dir="ltr" className="font-mono">
+            {scaleText(actualScale)}
+          </span>{" "}
+          فقط: نُبقي الخطوة الزمنية صغيرة حتى تبقى النتائج دقيقة.
+        </p>
+      )}
       {showLegend && (
       <ul className="mt-2 space-y-1 border-t border-line pt-2">
         <li className="flex items-center gap-2">
