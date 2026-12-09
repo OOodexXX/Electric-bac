@@ -65,7 +65,10 @@ export type ComponentDef = {
   props: PropDef[];
   // الخاصية التي تُكتب بجانب العنصر على اللوحة.
   mainProp?: string;
+  // كل عنصر يمكن رسمه. simulation: هل يحسبه محرك، وأيّ محرك.
   simulation: SimulationSupport;
+  // للعناصر planned فقط: لماذا لا تُحاكى بعد. تُعرض للطالب في القائمة ولوحة الخصائص وعند التشغيل.
+  plannedReason?: string;
 };
 
 const twoTerminal: Terminal[] = [
@@ -94,10 +97,8 @@ const gateBox = { x: -60, y: -32, w: 120, h: 64 };
 const outputs4 = (x: number): Terminal[] =>
   [0, 1, 2, 3].map((i) => ({ name: `Q${i}`, x, y: -3 + i * 2 }));
 
-const def = (d: Omit<ComponentDef, "simulation"> & { simulation?: SimulationSupport }): ComponentDef => ({
-  simulation: "planned",
-  ...d,
-});
+// كل تعريف يذكر محركه صراحة (planned مع سببه)، حتى لا يبدو عنصر محاكى وهو ليس كذلك أو العكس.
+const def = (d: ComponentDef): ComponentDef => d;
 
 export const CATALOG = {
   // أساسيات
@@ -473,6 +474,8 @@ export const CATALOG = {
   }),
   opamp: def({
     label: "مضخم عملي",
+    simulation: "planned",
+    plannedReason: "نموذجه (التضخيم الكبير جدًا، والإشباع عند جهدي التغذية) لم يُبنَ بعد.",
     french: "Amplificateur opérationnel",
     category: "electronics",
     prefix: "AO",
@@ -697,6 +700,8 @@ export const CATALOG = {
   }),
   inductive_sensor: def({
     label: "ملتقط جوار حثي",
+    simulation: "planned",
+    plannedReason: "محاكاته تحتاج جسمًا معدنيًا يقترب منه ومسافة اكتشاف، وهذا لم يُبنَ بعد.",
     french: "Détecteur de proximité inductif",
     category: "acquisition",
     prefix: "S",
@@ -710,6 +715,8 @@ export const CATALOG = {
   }),
   capacitive_sensor: def({
     label: "ملتقط جوار سعوي",
+    simulation: "planned",
+    plannedReason: "محاكاته تحتاج جسمًا يقترب منه ومسافة اكتشاف، وهذا لم يُبنَ بعد.",
     french: "Détecteur de proximité capacitif",
     category: "acquisition",
     prefix: "S",
@@ -723,6 +730,8 @@ export const CATALOG = {
   }),
   async_motor: def({
     label: "محرك لاتزامني ثلاثي الطور",
+    simulation: "planned",
+    plannedReason: "نموذجه (الدارة المكافئة لكل طور، والانزلاق، والعزم) لم يُعتمد بعد.",
     french: "Moteur asynchrone triphasé",
     category: "power",
     prefix: "M",
@@ -736,6 +745,8 @@ export const CATALOG = {
   }),
   stepper_motor: def({
     label: "محرك خطوة/خطوة",
+    simulation: "planned",
+    plannedReason: "نموذجه (تتابع تغذية الملفات وزاوية الخطوة) لم يُبنَ بعد.",
     french: "Moteur pas à pas",
     category: "power",
     prefix: "M",

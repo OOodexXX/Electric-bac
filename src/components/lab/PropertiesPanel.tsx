@@ -60,7 +60,7 @@ export function PropertiesPanel({
 
       {def.simulation === "planned" && (
         <p className="rounded-md bg-warn-soft px-2 py-1.5 text-xs text-ink">
-          محاكاة هذا العنصر قادمة. يمكنك رسمه الآن، لكنه لا يُحسب بعد.
+          هذا العنصر غير محاكى بعد: {def.plannedReason} يمكنك رسمه الآن، لكن الدارة التي فيه لا تُشغَّل.
         </p>
       )}
 

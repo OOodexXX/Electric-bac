@@ -28,9 +28,11 @@ export function runCircuit(
   const logic = kinds.filter((c) => getDef(c.kind).simulation === "logic");
 
   if (planned.length > 0) {
+    // الأسماء، ثم سبب كل نوع مرة واحدة: النتيجة الغائبة لا تعني أن العنصر لا يعمل.
+    const reasons = [...new Set(planned.map((c) => c.kind))].map((k) => `${getDef(k).label}: ${getDef(k).plannedReason}`);
     const issue: Issue = {
       code: "unsupported",
-      message: `هذه العناصر لا يحاكيها المحرك بعد: ${planned.map((c) => c.label).join("، ")}. احذفها لتشغيل الدارة.`,
+      message: `هذه العناصر لا يحاكيها المحرك بعد: ${planned.map((c) => c.label).join("، ")}. ${reasons.join(" ")} احذفها لتشغيل الدارة.`,
       componentIds: planned.map((c) => c.id),
     };
     return { engine: logic.length > 0 ? "logic" : "dc", result: { ok: false, errors: [issue], warnings: [] } };
