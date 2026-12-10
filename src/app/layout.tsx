@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans_Arabic } from "next/font/google";
 import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
-import { NAV_ITEMS } from "@/lib/navigation";
+import { usableNavItems } from "@/lib/navigation";
 import "./globals.css";
 
 const arabic = IBM_Plex_Sans_Arabic({
@@ -57,7 +57,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </div>
             <nav aria-label="روابط سريعة">
               <ul className="flex flex-wrap gap-x-4 gap-y-1">
-                {NAV_ITEMS.slice(0, 4).map((item) => (
+                {usableNavItems().map((item) => (
                   <li key={item.href}>
                     <Link href={item.href} className="hover:text-electric">
                       {item.label}

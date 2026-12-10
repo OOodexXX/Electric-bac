@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionStatusChip } from "@/components/SectionStatusChip";
 import { BidiText } from "@/components/BidiText";
 import { getCurriculum, lessonHref, lessonLabel } from "@/lib/curriculum";
 import { getAxisExercises, MAX_STARS, type Exercise } from "@/lib/exercises";
@@ -28,7 +29,12 @@ export default async function ExercisesPage() {
         eyebrow="بنك التمارين"
         title={item.label}
         description="حاول حل التمرين وحدك أولًا، ثم افتح «الحل المفصل» لتقارن خطواتك. النجوم تدل على الصعوبة: ★ الأسهل و ★★★★ الأصعب."
-      />
+      >
+        <p className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted">
+          <SectionStatusChip status={item.status} />
+          {item.pending && <span>لم يُبنَ بعد: {item.pending}</span>}
+        </p>
+      </PageHeader>
 
       {withExercises.length === 0 && (
         <p className="rounded-xl border border-dashed border-line bg-card p-8 text-center text-muted">لا توجد تمارين بعد.</p>
