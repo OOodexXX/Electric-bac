@@ -17,10 +17,10 @@ Reference docs:
 
 ## Where we left off (update this section at the end of every task)
 
-Last updated 2026-12-10 (after phase A of `docs/development-roadmap.md`, EB-001 to EB-005). Phase A is committed on branch `fix/phase-a-baseline`, which is not merged into `main` and not pushed. Everything else below is on `main`.
+Last updated 2026-12-10 (after phase A of `docs/development-roadmap.md`, EB-001 to EB-005, merged into `main`). Everything below is committed on `main`.
 
 - **Done:**
-  - Roadmap phase A (EB-001 to EB-005), on `fix/phase-a-baseline`:
+  - Roadmap phase A (EB-001 to EB-005):
     - EB-001: `.github/workflows/ci.yml` runs lint, typecheck, tests and build (Node 26) on pull requests and on pushes to `main`. `npm run typecheck` is `next typegen && tsc --noEmit`: typegen creates the route types (`PageProps` and friends) that a fresh checkout lacks.
     - EB-002: time stepping moved from the editor to `advance.ts`. No step ever exceeds `maxStepFor(circuit)`. When 400 steps or the 30 ms compute budget of a 50 ms tick aren't enough, simulated time falls behind and the time panel shows the actual speed, instead of the step growing.
     - EB-003: property bounds are explicit in the catalog and checked by one function (`props.ts`) in the properties panel, file reading and both engines (`invalid-prop`). Bounds follow what the model supports: 0 V thresholds (ideal diodes and thyristors), an ideal transformer (Rs, Xs, Rf, Xm = 0), any DC source voltage (0 and negative too), α in [0°, 360°) and pulse width ≤ 180°.
@@ -48,7 +48,6 @@ Last updated 2026-12-10 (after phase A of `docs/development-roadmap.md`, EB-001 
   - Diodes, LED, Zener, NPN, Darlington, N-MOSFET and the relay (default threshold 0.7 V; the owner may ask for 0.6 V), tested in `diodes.test.ts` and `transistors.test.ts`. In the lab: LED glow, a state badge on each element, the relay contact drawn closed when energized, the values in the properties panel and an ideal-model note. Op-amps are not done.
 - **Nothing in progress.**
 - **Waiting on the owner:**
-  - Whether to merge `fix/phase-a-baseline` into `main`, and whether to push it.
   - On GitHub, protect `main` (Settings → Branches) so a pull request needs the CI check to pass. Phase A's first acceptance criterion needs this, and only the owner can set it.
   - Their notes on three-phase stage 1 (the source and the four star / delta templates). They said they have some; they asked to go ahead with stages 2 and 3 first. Ask for them.
   - Review the template explanations (all `draft`, including the NE555, electronics, rectifier, transformer, thyristor/triac and three-phase templates) and the French terms in `draft-data.ts`.
