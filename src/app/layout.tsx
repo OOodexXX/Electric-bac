@@ -53,7 +53,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 </span>
                 كهرباء باك
               </p>
-              <p className="mt-1">نسخة تطوير أولية. المحتوى الحالي تجريبي وليس المنهج الرسمي.</p>
+              <p className="mt-1">
+                نسخة تطوير أولية. ترتيب الدروس من المخطط الرسمي 2026/2027، والشروح والتمارين مسودات تحتاج مراجعة أستاذ.
+              </p>
             </div>
             <nav aria-label="روابط سريعة">
               <ul className="flex flex-wrap gap-x-4 gap-y-1">

@@ -1,17 +1,22 @@
 import Link from "next/link";
 import { Icon, navIcon } from "@/components/icons";
-import { NAV_ITEMS } from "@/lib/navigation";
+import { SectionStatusChip } from "@/components/SectionStatusChip";
+import { getTemplate, templateHref } from "@/lib/circuit/templates";
+import { getNavItem, NAV_ITEMS } from "@/lib/navigation";
 
+// الصفحة الرئيسية لا تَعِد إلا بما يعمل (EB-007 في docs/development-roadmap.md، 3.3): كل خطوة وبطاقة تأخذ
+// حالتها من navigation.ts، ولا تكون رابطًا إلا إلى قسم يعمل.
 const STEPS = [
-  { title: "افهم", text: "شرح مبسط ثم علمي ثم رياضي لكل درس." },
-  { title: "حاكِ", text: "غيّر قيم الدارة وشاهد أثر التغيير." },
-  { title: "جرّب", text: "تجارب موجهة: توقّع، شغّل، ثم قارن." },
-  { title: "حلّ", text: "تمارين بتصحيح مفصل وحلول خطوة بخطوة." },
-  { title: "اختبر نفسك", text: "امتحانات بكالوريا تجريبية بتوقيت حقيقي." },
-];
+  { title: "افهم", text: "شرح مبسط ثم علمي ثم رياضي في دروس المنهج.", href: "/curriculum" },
+  { title: "حاكِ", text: "غيّر قيم الدارة وشاهد أثر التغيير.", href: "/lab" },
+  { title: "جرّب", text: "افتح دارة الدرس الجاهزة في المختبر، وجرّب اقتراحات «جرّب بنفسك».", href: "/lab" },
+  { title: "حلّ", text: "تمارين مع حل مفصل خطوة بخطوة تقارن به حلك.", href: "/exercises" },
+  { title: "اختبر نفسك", text: "امتحانات بكالوريا تجريبية بتوقيت حقيقي.", href: "/bac" },
+].map((step) => ({ ...step, status: getNavItem(step.href).status }));
 
-// الأقسام المتاحة الآن (المرحلتان 1 و 2) تظهر أولًا، والباقي بشارة «قريبًا».
-const BUILT_PHASES = 2;
+// الرسم في الواجهة هو هذا القالب، بقيمه نفسها.
+const RC_TEMPLATE = "rc-charge-discharge";
+if (!getTemplate(RC_TEMPLATE)) throw new Error(`Unknown template: ${RC_TEMPLATE}`);
 
 export default function HomePage() {
   return (
@@ -35,7 +40,7 @@ export default function HomePage() {
                 href="/curriculum"
                 className="btn bg-cyan-400 text-navy shadow-[0_0_24px_-6px_rgb(34_211_238/0.8)] hover:bg-cyan-300"
               >
-                ابدأ التعلم
+                ابدأ من المنهج
                 <Icon name="arrow" className="h-4 w-4" />
               </Link>
               <Link href="/lab" className="btn border border-white/25 text-white hover:bg-white/10">
@@ -50,27 +55,47 @@ export default function HomePage() {
       </section>
 
       <section className="mx-auto max-w-7xl px-4 py-14">
-        <p className="eyebrow">خمس خطوات لكل درس</p>
+        <p className="eyebrow">من الدرس إلى التمرين</p>
         <h2 className="mt-1 text-2xl font-bold text-heading sm:text-3xl">طريقة التعلم</h2>
         <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          {STEPS.map((step, i) => (
-            <li key={step.title} className="card relative p-5">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-electric-soft text-sm font-bold text-heading">
-                {i + 1}
-              </span>
-              <h3 className="mt-3 text-lg font-bold text-heading">{step.title}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted">{step.text}</p>
-            </li>
-          ))}
+          {STEPS.map((step, i) => {
+            const body = (
+              <>
+                <span className="flex items-start justify-between gap-2">
+                  <span
+                    className={`grid h-9 w-9 place-items-center rounded-full text-sm font-bold ${
+                      step.status === "planned" ? "bg-surface text-muted" : "bg-electric-soft text-heading"
+                    }`}
+                  >
+                    {i + 1}
+                  </span>
+                  {step.status !== "available" && <SectionStatusChip status={step.status} />}
+                </span>
+                <h3 className="mt-3 text-lg font-bold text-heading">{step.title}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted">{step.text}</p>
+              </>
+            );
+            return (
+              <li key={step.title}>
+                {step.status === "planned" ? (
+                  <div className="card h-full p-5">{body}</div>
+                ) : (
+                  <Link href={step.href} className="card-link block h-full p-5">
+                    {body}
+                  </Link>
+                )}
+              </li>
+            );
+          })}
         </ol>
       </section>
 
       <section className="mx-auto max-w-7xl px-4 pb-16">
-        <p className="eyebrow">كل ما تحتاجه في مكان واحد</p>
+        <p className="eyebrow">ما يعمل الآن وما هو قادم</p>
         <h2 className="mt-1 text-2xl font-bold text-heading sm:text-3xl">أقسام المنصة</h2>
         <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {NAV_ITEMS.map((item) => {
-            const soon = item.phase > BUILT_PHASES;
+            const soon = item.status === "planned";
             return (
               <li key={item.href}>
                 <Link href={item.href} className="card-link group flex h-full flex-col p-5">
@@ -82,10 +107,15 @@ export default function HomePage() {
                     >
                       <Icon name={navIcon(item.href)} className="h-6 w-6" />
                     </span>
-                    {soon && <span className="chip bg-surface text-muted">قريبًا</span>}
+                    <SectionStatusChip status={item.status} />
                   </span>
                   <h3 className="mt-4 font-bold text-heading">{item.label}</h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-muted">{item.description}</p>
+                  {item.pending && (
+                    <p className="mt-2 text-sm leading-relaxed text-muted">
+                      <span className="font-semibold text-warn">لم يُبنَ بعد:</span> {item.pending}
+                    </p>
+                  )}
                 </Link>
               </li>
             );
@@ -96,18 +126,18 @@ export default function HomePage() {
   );
 }
 
-// رسم زخرفي: دارة RC بسيطة ومنحنى شحن المكثف. لا يحمل معلومة، فهو مخفي عن قارئ الشاشة.
+// رسم توضيحي ثابت لشحن مكثفة في الخلية RC، بقيم قالب المختبر rc-charge-discharge. ليس تفاعليًا، فيقول
+// ذلك، ويفتح الرابط تحته الدارة الحقيقية في المختبر. الرسم نفسه مخفي عن قارئ الشاشة، والتعليق والرابط لا.
 function HeroCircuit() {
   return (
-    <div aria-hidden className="relative hidden lg:block">
-      <div className="absolute -inset-6 rounded-[2rem] bg-cyan-400/10 blur-2xl" />
+    <figure className="relative hidden lg:block">
+      <div aria-hidden className="absolute -inset-6 rounded-[2rem] bg-cyan-400/10 blur-2xl" />
       <div className="relative rounded-2xl border border-white/10 bg-navy-deep/70 p-6 shadow-2xl backdrop-blur">
-        <div className="mb-4 flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" />
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-300/80" />
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
-        </div>
-        <svg viewBox="0 0 320 200" className="w-full" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <figcaption className="mb-4 flex items-center justify-between gap-3 text-sm">
+          <span className="text-white/80">شحن مكثفة عبر مقاومة</span>
+          <span className="rounded-full border border-white/15 px-2 py-0.5 text-xs text-white/60">رسم توضيحي</span>
+        </figcaption>
+        <svg aria-hidden viewBox="0 0 320 200" className="w-full" fill="none" strokeLinecap="round" strokeLinejoin="round">
           {/* المحاور */}
           <path d="M30 170H300M30 170V20" stroke="rgb(255 255 255 / 0.25)" strokeWidth="1.5" />
           {[60, 100, 140].map((y) => (
@@ -133,21 +163,28 @@ function HeroCircuit() {
             </linearGradient>
           </defs>
         </svg>
-        <div className="mt-4 grid grid-cols-3 gap-3 text-center font-mono text-xs" dir="ltr">
-          <div className="rounded-lg border border-white/10 bg-white/5 px-2 py-2">
-            <div className="text-white/50">R</div>
-            <div className="mt-0.5 text-cyan-200">10 kΩ</div>
+        <dl className="mt-4 grid grid-cols-3 gap-3 text-center font-mono text-xs" dir="ltr">
+          <div className="px-2 py-1">
+            <dt className="text-white/50">R</dt>
+            <dd className="mt-0.5 text-cyan-200">10 kΩ</dd>
           </div>
-          <div className="rounded-lg border border-white/10 bg-white/5 px-2 py-2">
-            <div className="text-white/50">C</div>
-            <div className="mt-0.5 text-cyan-200">100 µF</div>
+          <div className="px-2 py-1">
+            <dt className="text-white/50">C</dt>
+            <dd className="mt-0.5 text-cyan-200">220 µF</dd>
           </div>
-          <div className="rounded-lg border border-white/10 bg-white/5 px-2 py-2">
-            <div className="text-white/50">τ = RC</div>
-            <div className="mt-0.5 text-amber-200">1 s</div>
+          <div className="px-2 py-1">
+            <dt className="text-white/50">τ = RC</dt>
+            <dd className="mt-0.5 text-amber-200">2.2 s</dd>
           </div>
-        </div>
+        </dl>
+        <Link
+          href={templateHref(RC_TEMPLATE)}
+          className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-cyan-300/30 bg-cyan-300/10 px-3 py-2 text-sm font-semibold text-cyan-100 hover:bg-cyan-300/20"
+        >
+          <Icon name="lab" className="h-4 w-4" />
+          جرّب هذه الدارة في المختبر
+        </Link>
       </div>
-    </div>
+    </figure>
   );
 }
